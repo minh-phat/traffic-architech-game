@@ -9,24 +9,12 @@ function vehicle(id:number,s:number):Vehicle {
   return {id,route,s,kind:'car',speed:0,offset:0,targetOffset:0,pose:route.at(s),waiting:0,age:0,arrived:false,blocked:false,decision:0};
 }
 
-test('autonomous observation uses the same occlusion and front/rear detection without selection',()=>{
+test('autonomous awareness detects a queue without any scene or visibility scan',()=>{
   const sim=new Simulation(new World());sim.target=0;
   const observer=vehicle(1,20),front=vehicle(2,32),rear=vehicle(3,14);
-  sim.vehicles=[observer,front,rear];
-  const targets=sim.vehicles.map(vehicle=>({vehicle,object:new Group()}));
-  const wall=new Mesh(new BoxGeometry(12,8,1),new MeshBasicMaterial());
-  wall.position.set(0,4,6);wall.updateMatrixWorld(true);
-  let occluders=[wall],calls=0;
-  sim.prepareObservation=()=>{calls++;return {targets,occluders};};
-  sim.step();
-  assert.equal(calls,1);
-  assert.notEqual(observer.state,'following');
-  assert.deepEqual(sim.observations.get(1)?.front,[]);
-  assert.deepEqual(sim.observations.get(1)?.rear.map(v=>v.id),[3]);
-  occluders=[];sim.refreshObservations();
-  assert.deepEqual(sim.observations.get(1),observeInContext(observer,sim.observationProfiles.car,{targets,occluders}));
+  sim.vehicles=[observer,front,rear];sim.step();
   assert.deepEqual(sim.observations.get(1)?.front.map(v=>v.id),[2]);
-  sim.step();
+  assert.deepEqual(sim.observations.get(1)?.rear.map(v=>v.id),[3]);
   assert.equal(observer.state,'following');
   assert.equal(observer.blockerId,front.id);
   sim.observationProfiles.car.front.range=2;sim.refreshObservations();

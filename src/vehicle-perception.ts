@@ -3,7 +3,7 @@ import { SPECS, type Vehicle, type VehicleKind } from './simulation';
 import { isObservationPointVisible, type ObservationPose, type ObservationProfile } from './vehicle-observation';
 import { SpatialGrid } from './spatial-grid';
 
-export type ObservedVehicle = { id:number; kind:VehicleKind; distance:number; sampleIndex:number };
+export type ObservedVehicle = { id:number; kind:VehicleKind; distance:number; sampleIndex:number; relation?:'corridor'|'adjacent' };
 export type VehicleObservations = { front:ObservedVehicle[]; rear:ObservedVehicle[] };
 export type ObservationContext = { targets:ObservationTarget[]; occluders:THREE.Object3D[]; bounds?:Map<THREE.Object3D,THREE.Box3> };
 export type ObservationTarget = { vehicle:Vehicle; object:THREE.Object3D };

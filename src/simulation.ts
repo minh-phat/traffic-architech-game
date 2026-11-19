@@ -1,4 +1,5 @@
-import { observationContext, observeInContext, prepareObservationContext, type ObservationContext, type VehicleObservations } from './vehicle-perception';
+import { type VehicleObservations } from './vehicle-perception';
+import { trafficAwareness } from './traffic-awareness';
 import type { VehicleMotionState } from './vehicle-motion';
 import { defaultObservationProfiles } from './vehicle-observation';
 import { DrivingSystem } from './driving';
@@ -372,14 +373,9 @@ export function annotateMovements(route:Route,world:World){
 }
 export class Simulation {
   observationProfiles=defaultObservationProfiles();
-  prepareObservation?: (sim:Simulation)=>ObservationContext;
   observations=new Map<number,VehicleObservations>();
   refreshObservations(){
-    const context=this.prepareObservation?.(this)??observationContext(this.vehicles);
-    prepareObservationContext(context);
-    this.observations.clear();
-    for(const v of this.vehicles)if(!v.arrived&&!v.inGarage)
-      this.observations.set(v.id,observeInContext(v,this.observationProfiles[v.kind],context));
+    this.observations=trafficAwareness(this.vehicles,this.observationProfiles);
   }
   vehicles:Vehicle[]=[];time=0;completed=0;nextId=1;target=50;spawnClock=0;paused=false;types:Record<VehicleKind,boolean>={bike:true,car:true,truck:true};
   private driving=new DrivingSystem();

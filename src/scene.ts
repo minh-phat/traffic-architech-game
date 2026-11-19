@@ -5,7 +5,7 @@ import { VehicleBlockage } from './vehicle-blockage';
 import { VehicleDirections } from './vehicle-directions';
 import { VehicleObservationGuide } from './vehicle-observation-guide';
 import { VehicleObservationLinks } from './vehicle-observation-links';
-import { observeInContext, vehicleObservationPose, type ObservationContext, type VehicleObservations } from './vehicle-perception';
+import { vehicleObservationPose, type VehicleObservations } from './vehicle-perception';
 import { World, Simulation, SPECS, type Point, type Vehicle, type Road, type Pose, signalState, pt, dist } from './simulation';
 
 const materials=new Map<string,THREE.MeshStandardMaterial>();
@@ -31,8 +31,6 @@ export class CityScene {
   selectedVehicleId:number|null=null;
   observedVehicleId:number|null=null;
   observations:VehicleObservations={front:[],rear:[]};
-  private perceptionKey='';
-  private perceptionTime=-Infinity;
   private observationObstacles:{object:THREE.Object3D;bounds:THREE.Box3}[]=[];
   selectionRing=new THREE.Mesh(new THREE.RingGeometry(.84,1,40).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color:0xffd45c,side:THREE.DoubleSide,toneMapped:false,depthWrite:false}));
   constructor(public canvas:HTMLCanvasElement,public container:HTMLElement){
@@ -189,15 +187,6 @@ export class CityScene {
       const next=v.route.at(Math.min(v.route.total,v.s+.8)),prev=v.route.at(Math.max(0,v.s-.8));g.rotation.x=Math.atan2(next.y-prev.y,dist(prev,next)||1)*-.8;
     }
   }
-  /** Synchronize from simulation poses before any decision, independent of selection. */
-  prepareObservation(sim:Simulation):ObservationContext {
-    this.syncVehicles(sim);
-    this.cars.updateMatrixWorld(true);
-    const targets=sim.vehicles.filter(v=>!v.inGarage&&!v.arrived).map(vehicle=>({vehicle,object:this.carMeshes.get(vehicle.id)!}));
-    const bounds=new Map(this.observationObstacles.map(o=>[o.object,o.bounds] as [THREE.Object3D,THREE.Box3]));
-    for(const {object} of targets)bounds.set(object,new THREE.Box3().setFromObject(object));
-    return {targets,bounds,occluders:[...bounds.keys()]};
-  }
   update(sim:Simulation,alpha=1){
     this.syncVehicles(sim,alpha);
     for(const signal of this.signalMeshes){const light=sim.world.lights[signal.index];if(light){const state=signalState(sim.time,light,signal.vertical,signal.turn);const m=signal.mesh.material as THREE.MeshStandardMaterial;m.color.setHex(state==='green'?0x7cda8a:state==='yellow'?0xffc34b:0xf26352);m.emissive.copy(m.color);}}
@@ -216,20 +205,13 @@ export class CityScene {
       const profile=this.observationGuide.profiles[selected.kind],range=Math.max(profile.front.range,profile.rear.range);
       const solids=this.observationObstacles.filter(o=>o.bounds.distanceToPoint(eye)<=range).map(o=>o.object);
       this.cars.updateMatrixWorld(true);
-      const targets=sim.vehicles.filter(v=>v.id!==selected.id&&!v.inGarage&&!v.arrived).flatMap(vehicle=>{
-        const object=this.carMeshes.get(vehicle.id);
-        return object&&object.visible&&object.position.distanceTo(eye)<=range+8?[{vehicle,object}]:[];
-      });
-      for(const target of targets)solids.push(target.object);
-      const now=performance.now(),key=JSON.stringify([selected.id,profile]);
-      if(key!==this.perceptionKey||now-this.perceptionTime>=250||now<this.perceptionTime){
-        this.observations=observeInContext(selected,profile,{targets,occluders:solids});
-        this.observedVehicleId=selected.id;this.perceptionKey=key;this.perceptionTime=now;
-      }
+      const now=performance.now();
+      this.observations=sim.observations.get(selected.id)??{front:[],rear:[]};
+      this.observedVehicleId=selected.id;
       this.observationGuide.update(selected,solids,now);
     }else{
       this.observationGuide.update();this.observations={front:[],rear:[]};
-      this.observedVehicleId=null;this.perceptionKey='';
+      this.observedVehicleId=null;
     }
     this.observationLinks.update(selected,sim.vehicles,this.observations,this.observedVehicleId);
     this.blockage.update(selected,sim.vehicles);
