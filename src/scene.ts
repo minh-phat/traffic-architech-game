@@ -33,6 +33,7 @@ export class CityScene {
   observations:VehicleObservations={front:[],rear:[]};
   private observationObstacles:{object:THREE.Object3D;bounds:THREE.Box3}[]=[];
   selectionRing=new THREE.Mesh(new THREE.RingGeometry(.84,1,40).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color:0xffd45c,side:THREE.DoubleSide,toneMapped:false,depthWrite:false}));
+  private resizeObserver: ResizeObserver;
   constructor(public canvas:HTMLCanvasElement,public container:HTMLElement){
     this.renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false});this.renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));this.renderer.shadowMap.enabled=true;this.renderer.shadowMap.type=THREE.PCFSoftShadowMap;this.renderer.setClearColor(0xe8ece4);this.renderer.outputColorSpace=THREE.SRGBColorSpace;this.renderer.toneMapping=THREE.ACESFilmicToneMapping;this.renderer.toneMappingExposure=1.22;
     this.camera.position.set(130,155,150);this.camera.near=.1;this.camera.far=1000;
@@ -40,7 +41,25 @@ export class CityScene {
     this.ambient=new THREE.HemisphereLight(0xeaf5ff,0x7e8a69,2.3);this.scene.add(this.ambient);
     this.sun=new THREE.DirectionalLight(0xffeed6,3.5);this.sun.position.set(-75,130,65);this.sun.castShadow=true;this.sun.shadow.mapSize.set(2048,2048);Object.assign(this.sun.shadow.camera,{left:-145,right:145,top:145,bottom:-145,near:1,far:350});this.sun.shadow.bias=-.0005;this.sun.shadow.normalBias=.25;this.scene.add(this.sun);
     this.selectionRing.visible=false;this.selectionRing.renderOrder=5;
-    this.scene.add(this.city,this.cars,this.ghost,this.observationGuide.group,this.observationLinks.group,this.steeringGuide.group,this.directions.group,this.blockage.group,this.selectionRing);this.resize();new ResizeObserver(()=>this.resize()).observe(container);
+    this.scene.add(this.city,this.cars,this.ghost,this.observationGuide.group,this.observationLinks.group,this.steeringGuide.group,this.directions.group,this.blockage.group,this.selectionRing);this.resize();this.resizeObserver=new ResizeObserver(()=>this.resize());this.resizeObserver.observe(container);
+  }
+  dispose(){
+    this.resizeObserver.disconnect();
+    this.controls.dispose();
+    const geometries=new Set<THREE.BufferGeometry>();
+    const sceneMaterials=new Set<THREE.Material>();
+    this.scene.traverse(object=>{
+      if(object instanceof THREE.Mesh||object instanceof THREE.Line){
+        geometries.add(object.geometry);
+        for(const material of Array.isArray(object.material)?object.material:[object.material])sceneMaterials.add(material);
+      }
+    });
+    for(const geometry of geometries)geometry.dispose();
+    for(const material of sceneMaterials)material.dispose();
+    this.sun.shadow.dispose();
+    this.scene.clear();
+    this.carMeshes.clear();
+    this.renderer.dispose();
   }
   resize(){const {width,height}=this.container.getBoundingClientRect();this.renderer.setSize(width,height,false);const aspect=width/height,span=95;this.camera.left=-span*aspect;this.camera.right=span*aspect;this.camera.top=span;this.camera.bottom=-span;this.camera.updateProjectionMatrix();}
   pick(clientX:number,clientY:number){const rect=this.canvas.getBoundingClientRect();this.pointer.set((clientX-rect.left)/rect.width*2-1,-(clientY-rect.top)/rect.height*2+1);this.ray.setFromCamera(this.pointer,this.camera);const p=new THREE.Vector3();return this.ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0,1,0),0),p)?pt(p.x,p.z):null;}

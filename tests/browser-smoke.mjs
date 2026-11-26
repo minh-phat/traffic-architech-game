@@ -7,7 +7,7 @@ const browser=await chromium.launch({channel:'chrome',headless:true});
 const page=await browser.newPage({viewport:{width:1440,height:960},deviceScaleFactor:1});
 const errors=[];page.on('pageerror',e=>errors.push(e.message));
 try {
-  const response=await page.goto(process.argv[2] ?? 'http://127.0.0.1:5173',{waitUntil:'networkidle'});assert.equal(response.status(),200);
+  const response=await page.goto(process.argv[2] ?? 'http://127.0.0.1:3000',{waitUntil:'networkidle'});assert.equal(response.status(),200);
   await page.waitForFunction(()=>window.__PHO_FLOW__?.snapshot().vehicles>3);
   await page.screenshot({path:'test-results/desktop.png',fullPage:true});
   await page.click('#play-pause');const paused=await page.evaluate(()=>window.__PHO_FLOW__.snapshot());assert.equal(paused.paused,true);

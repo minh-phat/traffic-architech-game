@@ -1,6 +1,6 @@
 # Phố Flow
 
-Web game sandbox giao thông 3D, viết bằng TypeScript, Three.js và Vite.
+Web game sandbox giao thông 3D, viết bằng Next.js App Router, React, TypeScript và Three.js.
 
 ## Chạy trên máy
 
@@ -9,12 +9,19 @@ npm install
 npm run dev
 ```
 
-Mở địa chỉ Vite in trong terminal (thường là http://127.0.0.1:5173).
+Yêu cầu Node.js >= 20.9. Mở http://127.0.0.1:3000.
 
 ```sh
 npm run build
 npm test
+npm run typecheck
 ```
+
+Chạy bản production sau khi build bằng `npm start`. Khi server đang chạy, dùng `npm run test:browser` để kiểm tra giao diện bằng Playwright (cần Chrome).
+
+Next.js App Router render giao diện bằng các component React tại `src/components/game/`: header, sidebar, công cụ xây dựng, giao thông, bảng xe, camera, timeline, thống kê và hướng dẫn. Tất cả nút/input dùng sự kiện JSX và nhận giá trị từ trạng thái React qua `useSyncExternalStore`; không tạo giao diện bằng chuỗi HTML hay sửa DOM trực tiếp.
+
+Hook `src/hooks/use-traffic-game.ts` kết nối component với bộ điều khiển, chỉ khởi tạo mô phỏng và WebGL sau khi mount, đăng ký phím tắt/sự kiện đóng trang và dọn tài nguyên khi unmount. `src/game/game-state.ts` cung cấp các snapshot bất biến và action có kiểu; `src/game/game-controller.ts` quản lý mô phỏng, thao tác bản đồ, camera, lưu/mở bản đồ và vòng lặp WebGL. Snapshot giao diện cập nhật tối đa khoảng 10 lần/giây, thống kê mỗi 0,5 giây; render 3D chạy độc lập. Các module mô phỏng TypeScript giữ nguyên.
 
 ## Điều khiển
 
@@ -64,10 +71,15 @@ Mô hình vẫn dùng thân xe hình hộp và động học đơn giản, chưa
 - `src/kinematics.ts`: tích phân cung lái tiến/lùi.
 - `src/collision.ts`: kiểm tra va chạm liên tục theo thân xe.
 - `src/scene.ts`: thành phố và phương tiện Three.js, camera, ánh sáng.
-- `src/main.ts`: công cụ xây dựng, giao diện, lưu bản đồ, vòng lặp.
+- `src/app/`: layout, trang chính và component React quản lý vòng đời game.
+- `src/components/game/`: các component JSX cho giao diện và icon SVG.
+- `src/hooks/use-traffic-game.ts`: kết nối React với mô phỏng và quản lý vòng đời.
+- `src/game/game-state.ts`: trạng thái giao diện, snapshot và các action.
+- `src/game/game-controller.ts`: công cụ xây dựng, camera, lưu bản đồ và vòng lặp.
 - `tests/simulation.test.ts`: kết nối, khoảng hở và lưu thông hỗn hợp theo nhiều seed/phía đi/tần số gọi.
 - `tests/driving.test.ts`: quyền ưu tiên, hàng chờ, pha đèn, cung lái, lùi và đổi tuyến.
 - `tests/collision.test.ts`: va chạm giữa hai mẫu, góc xe đang xoay và chuyển động rất nhỏ.
+- `tests/browser-react-ui.mjs`: HTML từ server, hydration, input được React điều khiển, tua thời gian, phím tắt, hộp thoại và lỗi WebGL.
 - `tests/browser-smoke.mjs`: WebGL, tín hiệu, bảng trạng thái, các thiết lập giao thông, lưu/hoàn tác và mobile.
 
 Không cần API key hay backend. Cần trình duyệt hỗ trợ WebGL2. Font web có font hệ thống dự phòng khi không có mạng.
