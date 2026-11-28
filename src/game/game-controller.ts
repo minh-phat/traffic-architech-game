@@ -262,8 +262,9 @@ export function createGameController(canvas: HTMLCanvasElement, container: HTMLE
     accumulator = Math.min(accumulator + elapsed * state().speed, .4);
     const deadline = performance.now() + 8;
     let steps = 0;
-    while (accumulator >= 1 / 60 && steps < 24) {
-      sim.step(1 / 60); timeline.record(); accumulator -= 1 / 60; steps++;
+    while (accumulator >= sim.integrationStep && steps < 24) {
+      const step=sim.integrationStep;
+      sim.step(step); timeline.record(); accumulator -= step; steps++;
       if (performance.now() >= deadline) break;
     }
     scene.update(sim, sim.paused?1:1-Math.exp(-elapsed*30));

@@ -381,14 +381,15 @@ export function annotateMovements(route:Route,world:World){
   for(let s=route.departureLength;s<route.total-route.arrivalLength;s+=5){const road=world.nearest(route.at(s))?.road;if(road&&!route.roadIds.includes(road.id))route.roadIds.push(road.id);}
 }
 export class Simulation {
+  get integrationStep(){return this.vehicles.length>100?1/30:1/60;}
   observationProfiles=defaultObservationProfiles();
   observations=new Map<number,VehicleObservations>();
   refreshObservations(stagger=false){
     if(!stagger||this.vehicles.length<=120){this.observations=trafficAwareness(this.vehicles,this.observationProfiles);return;}
-    // Four deterministic phases give each driver a 15 Hz sensor update while
+    // Two deterministic phases keep every driver refreshed at 30 Hz physics while
     // physical collision sweeps remain at the integration frequency.
-    const phase=Math.round(this.time*60)%4,active=new Set(this.vehicles.filter(v=>!v.arrived&&!v.inGarage).map(v=>v.id));
-    const due=new Set([...active].filter(id=>id%4===phase||!this.observations.has(id)));
+    const phase=Math.round(this.time*30)%2,active=new Set(this.vehicles.filter(v=>!v.arrived&&!v.inGarage).map(v=>v.id));
+    const due=new Set([...active].filter(id=>id%2===phase||!this.observations.has(id)));
     for(const id of this.observations.keys())if(!active.has(id))this.observations.delete(id);
     for(const [id,seen] of trafficAwareness(this.vehicles,this.observationProfiles,due))this.observations.set(id,seen);
   }
@@ -431,7 +432,7 @@ export class Simulation {
   step(dt=1/60){
     if(this.paused||!Number.isFinite(dt)||dt<=0)return;
     // Bound integration and decision intervals even when callers supply a large delta.
-    const count=Math.ceil(dt/(1/60)),slice=dt/count;
+    const count=Math.ceil(dt/this.integrationStep),slice=dt/count;
     for(let i=0;i<count;i++){
       this.time+=slice;this.spawnClock+=slice;
       // Fill a large requested increase promptly, then ease back near the
