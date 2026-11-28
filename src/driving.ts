@@ -1,3 +1,4 @@
+import { junctionCorners, insideCorner, cornerClearance, type JunctionCorner } from './junction-geometry';
 import { YIELD_BUFFER, YieldPrediction } from './vehicle-yield-prediction';
 import { vehicleMotionState } from './vehicle-motion';
 import { advanceVehicle, driveArc } from './kinematics';
@@ -33,19 +34,20 @@ export class DrivingSystem {
   private avoidance=new Map<number,{steering?:number;targetOffset?:number;until?:number;retryAt:number}>();
   private surfaces=new Map<string,{a:Point;b:Point;road:Road}[]>();
   private surfaceReady=false;
+  private junctionSurfaces=new Map<string,JunctionCorner[]>();
   private stoppedPaths=new Map<number,{key:string;steps:{pose:Pose;s:number}[]}>();
   private trafficDelay=new Map<number,number>();
   private trafficAt=-Infinity;
   private trafficVersion=-1;
 
   snapshot(){
-    const {surfaces, surfaceReady, stoppedPaths, ...state}=this;
+    const {surfaces, surfaceReady, junctionSurfaces, stoppedPaths, ...state}=this;
     return structuredClone(state);
   }
 
   restore(state:ReturnType<DrivingSystem['snapshot']>){
     Object.assign(this,structuredClone(state));
-    this.surfaces.clear();this.surfaceReady=false;this.stoppedPaths.clear();
+    this.surfaces.clear();this.junctionSurfaces.clear();this.surfaceReady=false;this.stoppedPaths.clear();
   }
 
   roadDelay(sim:Simulation){
@@ -409,14 +411,26 @@ export class DrivingSystem {
         for(let x=Math.floor((Math.min(a.x,b.x)-width)/10);x<=Math.floor((Math.max(a.x,b.x)+width)/10);x++)for(let z=Math.floor((Math.min(a.z,b.z)-width)/10);z<=Math.floor((Math.max(a.z,b.z)+width)/10);z++){
           const key=`${x},${z}`,list=this.surfaces.get(key)??[];list.push({a,b,road});this.surfaces.set(key,list);
         }
-      }this.surfaceReady=true;
+      }
+      for(const corner of junctionCorners(sim.world)){
+        const xs=corner.polygon.map(p=>p.x),zs=corner.polygon.map(p=>p.z);
+        for(let x=Math.floor(Math.min(...xs)/10);x<=Math.floor(Math.max(...xs)/10);x++)for(let z=Math.floor(Math.min(...zs)/10);z<=Math.floor(Math.max(...zs)/10);z++){
+          const key=`${x},${z}`,list=this.junctionSurfaces.get(key)??[];list.push(corner);this.junctionSurfaces.set(key,list);
+        }
+      }
+      this.surfaceReady=true;
     }
-    let best:{point:Point;distance:number;road:Road}|undefined;
+    let best:{point:Point;distance:number;road:Road;clearance:number;junction?:boolean}|undefined;
     for(const segment of this.surfaces.get(`${Math.floor(p.x/10)},${Math.floor(p.z/10)}`)??[]){
       const q=project(p,segment.a,segment.b);if(Math.abs(q.point.y-p.y)>1)continue;
       const clearance=segment.road.width*(segment.road.oneWay?.5:1)-q.distance;
-      const previous=best?best.road.width*(best.road.oneWay?.5:1)-best.distance:-Infinity;
-      if(clearance>previous)best={point:q.point,distance:q.distance,road:segment.road};
+      const previous=best?.clearance??-Infinity;
+      if(clearance>previous)best={point:q.point,distance:q.distance,road:segment.road,clearance};
+    }
+    for(const corner of this.junctionSurfaces.get(`${Math.floor(p.x/10)},${Math.floor(p.z/10)}`)??[]){
+      if(!insideCorner(p,corner))continue;
+      const clearance=cornerClearance(p,corner);
+      if(clearance>(best?.clearance??-Infinity))best={point:corner.center,distance:0,road:corner.a.road,clearance,junction:true};
     }
     return best;
   }
@@ -441,10 +455,10 @@ export class DrivingSystem {
       // driveway. A smoothed route's conservative width is not a curb.
       const road=this.surfaceAt(next.pose,sim);
       if(!road)return false;
-      const clearance=road.road.width*(road.road.oneWay?.5:1)-road.distance;
+      const clearance=road.clearance;
       if(clearance<SPECS[v.kind].width/2+.08){
         const previous=this.surfaceAt(v.pose,sim);
-        const oldClearance=previous?previous.road.width*(previous.road.oneWay?.5:1)-previous.distance:-Infinity;
+        const oldClearance=previous?.clearance??-Infinity;
         if(clearance<oldClearance-1e-8){
           const travel=(next.pose.x-v.pose.x)*Math.sin(v.pose.angle)+(next.pose.z-v.pose.z)*Math.cos(v.pose.angle);
           if(Math.abs(travel)>1e-10){
@@ -453,7 +467,7 @@ export class DrivingSystem {
             // rather than rejecting every tiny acceleration step forever.
             const ahead=driveArc(next.pose,Math.sign(travel)*.5,next.steering,SPECS[v.kind].wheelbase);
             const surface=this.surfaceAt(ahead,sim);
-            const future=surface?surface.road.width*(surface.road.oneWay?.5:1)-surface.distance:-Infinity;
+            const future=surface?.clearance??-Infinity;
             if(clearance<oldClearance-.001||future<oldClearance+.005)return false;
           }
         }
@@ -462,7 +476,7 @@ export class DrivingSystem {
       const sameSide=(base.x-center.x)*(next.pose.x-center.x)+(base.z-center.z)*(next.pose.z-center.z)>=-.05;
       const manoeuvre=v.route.movement(next.s,0);
       const driveway=next.s<v.route.departureLength+3||next.s>v.route.total-v.route.arrivalLength-3;
-      if(!sameSide&&!driveway&&!manoeuvre&&!manoeuvring&&road.road.id>=0&&Math.abs(next.offset)>=Math.abs(v.offset)-.000001)return false;
+      if(!sameSide&&!road.junction&&!driveway&&!manoeuvre&&!manoeuvring&&road.road.id>=0&&Math.abs(next.offset)>=Math.abs(v.offset)-.000001)return false;
     }
     return true;
   }

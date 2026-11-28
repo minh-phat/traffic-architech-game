@@ -1,3 +1,4 @@
+import { junctionCorners, trimPolyline, type JunctionCorner } from './junction-geometry';
 import {VehicleSteering} from './vehicle-steering';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -118,10 +119,15 @@ export class CityScene {
     const grid=new THREE.GridHelper(MAP.width,MAP.width/5,0xb8c9ac,0xb8c9ac);grid.position.set(0,-.17,MAP.centerZ);grid.scale.z=MAP.depth/MAP.width;(grid.material as THREE.Material).transparent=true;(grid.material as THREE.Material).opacity=.35;this.city.add(grid);
     this.city.add(box(MAP.riverBankWidth,.12,MAP.depth,0xaabf9d,MAP.riverX,-.11,MAP.centerZ),box(MAP.riverWidth,.13,MAP.depth,0x79b6bb,MAP.riverX,-.04,MAP.centerZ));
     for(let z=MAP.centerZ-MAP.depth/2+8;z<MAP.centerZ+MAP.depth/2-8;z+=9)this.city.add(box(3,.015,.13,0xa0cfd0,MAP.riverX-2+(Math.sin(z)*3),.04,z));
-    for(const road of world.roads)this.drawRoad(road);
-    const nodes=new Map<string,{p:Point;width:number;count:number}>();
-    for(const road of world.roads)for(const p of [road.points[0],road.points.at(-1)!]){const k=`${p.x.toFixed(1)},${p.z.toFixed(1)}`;const existing=nodes.get(k);if(existing){existing.count++;existing.width=Math.max(existing.width,road.oneWay?road.width/2:road.width);}else nodes.set(k,{p,width:road.oneWay?road.width/2:road.width,count:1});}
-    for(const {p,width,count} of nodes.values())if(count>2){const disc=cylinder(width+.05,.025,0x69736e,p.x,p.y+.085,p.z,32);disc.castShadow=false;this.city.add(disc);}
+    const corners=junctionCorners(world);
+    for(const road of world.roads)this.drawRoad(road,corners);
+    for(const corner of corners){
+      const vertices=corner.polygon.flatMap(p=>[p.x,p.y+.095,p.z]),indices:number[]=[];
+      for(let i=1;i<corner.polygon.length-1;i++)indices.push(0,i,i+1);
+      const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));geometry.setIndex(indices);geometry.computeVertexNormals();
+      const pavement=new THREE.Mesh(geometry,mat(0x69736e));pavement.receiveShadow=true;this.city.add(pavement);
+      this.city.add(ribbon(corner.arc,1.3,0xd3d3c6,.035),ribbon(offsetPath(corner.arc,-.25),.12,0xdedfd1,.11));
+    }
     for(const h of world.houses){
       const group=new THREE.Group();const height=[5.5,8.5,12,4][h.kind],colors=[0xf0eade,0xe5b79c,0xe0e6df,0xa4c0b9];
       group.add(box(8,.25,8,0xd9d7c6,0,.12,0));group.add(box(6.6,height,6,colors[h.kind],0,height/2+.25,0));
@@ -190,10 +196,18 @@ export class CityScene {
     return {x:rect.left+(p.x+1)*rect.width/2,y:rect.top+(1-p.y)*rect.height/2};
   }
   tree(x:number,z:number,r:number,color:number){this.city.add(cylinder(.2,2.3,0x8b7960,x,1.15,z,6));const crown=new THREE.Mesh(new THREE.IcosahedronGeometry(r,1),mat(color));crown.scale.y=1.35;crown.position.set(x,3+r*.4,z);crown.castShadow=true;this.city.add(crown);}
-  drawRoad(road:Road){
+  drawRoad(road:Road,corners:JunctionCorner[]=[]){
     const width=road.oneWay?road.width:road.width*2;
     this.city.add(ribbon(road.points,width+1.3,0xd3d3c6,.035),ribbon(road.points,width,0x69736e,.07));
-    for(const side of [-1,1])this.city.add(ribbon(offsetPath(road.points,side*(width/2-.25)),.12,0xdedfd1,.088));
+    for(const side of [-1,1]){
+      let start=0,end=0;
+      for(const corner of corners)for(const [arm,trim,insideSide] of [[corner.a,corner.trimA,-1],[corner.b,corner.trimB,1]] as const){
+        if(arm.road!==road||side!==insideSide*(arm.atStart?1:-1))continue;
+        if(arm.atStart)start=Math.max(start,trim);else end=Math.max(end,trim);
+      }
+      const edge=trimPolyline(offsetPath(road.points,side*(width/2-.25)),start,end);
+      if(edge.length>1)this.city.add(ribbon(edge,.12,0xdedfd1,.088));
+    }
     if(!road.oneWay){let traveled=0;for(let i=1;i<road.points.length;i++){const a=road.points[i-1],b=road.points[i];traveled+=dist(a,b);if(Math.floor(traveled/3)%2===0)this.city.add(ribbon([a,b],.13,0xead9a4,.09));}}
     if(road.points.some(p=>p.y>1)){
       for(const side of [-1,1]){const path=offsetPath(road.points,side*(width/2+.25));this.city.add(ribbon(path.filter(p=>p.y>.5),.2,0xf1e9d4,1));path.forEach((p,i)=>{if(i%3===0&&p.y>.6)this.city.add(box(.16,1,.16,0xe7dfcc,p.x,p.y+.5,p.z));});}

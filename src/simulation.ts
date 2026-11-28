@@ -1,3 +1,4 @@
+import { junctionCorners } from './junction-geometry';
 import { type VehicleObservations } from './vehicle-perception';
 import { trafficAwareness } from './traffic-awareness';
 import type { VehicleMotionState } from './vehicle-motion';
@@ -227,14 +228,14 @@ function trimPath(points:WayPoint[],start:number,end:number){
   }
   return cleanPoints(result);
 }
-function connectPaths(chunks:WayPoint[][]):WayPoint[]{
+function connectPaths(chunks:WayPoint[][],minimumTurnRadius=0):WayPoint[]{
   const starts=chunks.map(()=>0),ends=chunks.map(()=>0);
   for(let i=1;i<chunks.length;i++){
     const a=chunks[i-1],b=chunks[i],last=a.at(-1)!,first=b[0];
     const prev=a.at(-2)!,next=b[1],la=dist(prev,last)||1,lb=dist(first,next)||1;
     const dot=((last.x-prev.x)*(next.x-first.x)+(last.z-prev.z)*(next.z-first.z))/(la*lb);
     if(dot>.995&&dist(last,first)<.05)continue;
-    const trim=Math.max(last.width,first.width)+1;
+    const trim=Math.max(Math.max(last.width,first.width)+1,minimumTurnRadius*1.4+Math.min(last.width,first.width)/2);
     ends[i-1]=Math.min(trim,pathLength(a)*.4);starts[i]=Math.min(trim,pathLength(b)*.4);
   }
   const pieces=chunks.map((c,i)=>trimPath(c,starts[i],ends[i]));const result:WayPoint[]=[];
@@ -298,7 +299,8 @@ export function planRoute(world:World,from:House,to:House,options:{kind?:Vehicle
     const middle:Edge[]=[];let state=terminal;
     while(state!==initial){const step=prev.get(state)!;middle.unshift(step.edge);state=step.from;}
     const chunks=[directed(a.road,reverseA,world.drivingSide,first),...middle.map(e=>directed(e.road,e.reverse,world.drivingSide)),directed(b.road,reverseB,world.drivingSide,last)].filter(c=>c.length>1);
-    const route=connectPaths(chunks);
+    const spec=options.kind?SPECS[options.kind]:undefined;
+    const route=connectPaths(chunks,spec?spec.wheelbase/Math.tan(spec.maxSteer):0);
     const cost=(route.slice(1).reduce((s,p,i)=>s+dist(p,route[i]),0)+(reverseA!==sideA?25:0)+(reverseB!==sideB?25:0))/divisor+(options.roadDelay?.get(a.road.id)??0)+(options.roadDelay?.get(b.road.id)??0)+middle.reduce((sum,e)=>sum+(options.roadDelay?.get(e.road.id)??0),0);
     if(!best||cost<best.cost)best={cost,path:route};
   }
@@ -349,15 +351,22 @@ export function lightGreen(time:number,light:Light,vertical:boolean){return sign
 /** Junction identity and approach priority come from road topology, never route curvature. */
 export function annotateMovements(route:Route,world:World){
   route.movements=[];route.roadIds=[];
+  const corners=junctionCorners(world);
   const nodes=new Map<string,{point:Point;roads:Road[]}>();
   for(const road of world.roads){for(const point of [road.points[0],road.points.at(-1)!]){const k=key(point),node=nodes.get(k)??{point,roads:[]};node.roads.push(road);nodes.set(k,node);}}
   for(const [id,node] of nodes){
     if(node.roads.length<3)continue;
-    const q=route.locate(node.point);const radius=Math.max(...node.roads.map(r=>r.width))+1;
+    const q=route.locate(node.point);
+    const fillets=corners.filter(c=>dist(c.center,node.point)<.1);
+    const radius=Math.max(...node.roads.map(r=>r.width+1),...fillets.flatMap(c=>[c.trimA,c.trimB]));
     if(q.distance>radius||q.s<route.departureLength-2||q.s>route.total-route.arrivalLength+2)continue;
     const entry=Math.max(0,q.s-radius),exit=Math.min(route.total,q.s+radius);
     const before=route.at(Math.max(0,entry-2)),after=route.at(Math.min(route.total,exit+2));
     const nearestRoad=(p:Point)=>node.roads.map(road=>({road,d:Math.min(...road.points.slice(1).map((b,i)=>project(p,road.points[i],b).distance))})).sort((a,b)=>a.d-b.d)[0].road;
+    // A larger curved junction must still be traversed through its own arms;
+    // a route on a nearby parallel street does not enter this intersection.
+    const actualIncoming=world.nearest(before)?.road,actualOutgoing=world.nearest(after)?.road;
+    if(!actualIncoming||!actualOutgoing||!node.roads.includes(actualIncoming)||!node.roads.includes(actualOutgoing)||actualIncoming===actualOutgoing)continue;
     const incoming=nearestRoad(before),outgoing=nearestRoad(after);
     const delta=Math.atan2(Math.sin(after.angle-before.angle),Math.cos(after.angle-before.angle));
     const turn=(Math.abs(delta)<.45?0:Math.sign(delta)) as -1|0|1;

@@ -36,6 +36,10 @@ cho cảnh 3D và bộ điều khiển. `src/city-world.ts` sinh bố cục cố
 cạnh đường; `demoWorld()` giữ map nhỏ để kiểm tra hồi quy mô phỏng.
 Camera tự căn theo tỷ lệ màn hình, có thể thu phóng để xem xe và xây dựng chi tiết.
 Cảnh tĩnh được gộp theo vật liệu và từng vùng để giảm số lượt vẽ.
+Góc trong giao lộ và cua nối hai đường được bo bằng cung tiếp tuyến, dùng chung
+cho phần hiển thị và vùng xe được phép đi. Bán kính bo tối đa 4 m, tự giảm
+trên đoạn ngắn; vòng xoay và các tầng cầu được giữ tách biệt. Cung rẽ của từng
+loại xe xét chiều dài cơ sở và giới hạn góc lái, giúp xe tải tránh cua quá gắt.
 Bản lưu cũ vẫn mở được trên nền đất lớn; nhấn tải bản lưu sẽ thay thế bố cục đang xem.
 
 ## Điều khiển
