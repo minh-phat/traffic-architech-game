@@ -434,7 +434,12 @@ export class Simulation {
     const count=Math.ceil(dt/(1/60)),slice=dt/count;
     for(let i=0;i<count;i++){
       this.time+=slice;this.spawnClock+=slice;
-      if(this.spawnClock>.55&&this.vehicles.length<this.target){this.spawnClock=0;this.spawn();}
+      // Fill a large requested increase promptly, then ease back near the
+      // target. Bound attempts so blocked driveways cannot cause retry bursts.
+      const missing=Math.max(0,this.target-this.vehicles.length);
+      const spawnInterval=1/Math.min(20,Math.max(2,missing/5));
+      if(!missing)this.spawnClock=0;
+      else if(this.spawnClock>=spawnInterval){this.spawnClock=0;this.spawn();}
       this.driving.step(this,slice);
       this.vehicles=this.vehicles.filter(v=>!v.arrived);
     }

@@ -81,7 +81,7 @@ export function TrafficPanel({ state, send }: GameProps) {
       <section className="settings-card">
         <label className="range-label" htmlFor="density">Số xe mục tiêu <strong id="density-value">{state.density}</strong>
         </label>
-        <input id="density" type="range" min="5" max="120" step="5" value={state.density} onChange={event => send({ type: 'density', value: Number(event.currentTarget.value) })} />
+        <input id="density" type="range" min="5" max="1000" step="5" value={state.density} onChange={event => send({ type: 'density', value: Number(event.currentTarget.value) })} />
         <div className="range-ticks">
           <span>Thư thả</span>
           <span>Giờ cao điểm</span>
