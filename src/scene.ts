@@ -1,6 +1,8 @@
 import {VehicleSteering} from './vehicle-steering';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { MAP } from './map-config';
 import { VehicleBlockage } from './vehicle-blockage';
 import { VehicleDirections } from './vehicle-directions';
 import { VehicleObservationGuide } from './vehicle-observation-guide';
@@ -36,10 +38,10 @@ export class CityScene {
   private resizeObserver: ResizeObserver;
   constructor(public canvas:HTMLCanvasElement,public container:HTMLElement){
     this.renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false});this.renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));this.renderer.shadowMap.enabled=true;this.renderer.shadowMap.type=THREE.PCFSoftShadowMap;this.renderer.setClearColor(0xe8ece4);this.renderer.outputColorSpace=THREE.SRGBColorSpace;this.renderer.toneMapping=THREE.ACESFilmicToneMapping;this.renderer.toneMappingExposure=1.22;
-    this.camera.position.set(130,155,150);this.camera.near=.1;this.camera.far=1000;
-    this.controls=new OrbitControls(this.camera,canvas);this.controls.target.set(0,0,3);this.controls.enableDamping=true;this.controls.dampingFactor=.08;this.controls.maxPolarAngle=Math.PI/2.2;this.controls.minPolarAngle=.001;this.controls.minZoom=.45;this.controls.maxZoom=15;this.controls.mouseButtons={LEFT:THREE.MOUSE.PAN,MIDDLE:THREE.MOUSE.PAN,RIGHT:THREE.MOUSE.ROTATE};this.controls.update();
+    this.camera.position.set(390,465,450);this.camera.near=.1;this.camera.far=2000;
+    this.controls=new OrbitControls(this.camera,canvas);this.controls.target.set(0,0,3);this.controls.enableDamping=true;this.controls.dampingFactor=.08;this.controls.maxPolarAngle=Math.PI/2.2;this.controls.minPolarAngle=.001;this.controls.minZoom=.45;this.controls.maxZoom=30;this.controls.mouseButtons={LEFT:THREE.MOUSE.PAN,MIDDLE:THREE.MOUSE.PAN,RIGHT:THREE.MOUSE.ROTATE};this.controls.update();
     this.ambient=new THREE.HemisphereLight(0xeaf5ff,0x7e8a69,2.3);this.scene.add(this.ambient);
-    this.sun=new THREE.DirectionalLight(0xffeed6,3.5);this.sun.position.set(-75,130,65);this.sun.castShadow=true;this.sun.shadow.mapSize.set(2048,2048);Object.assign(this.sun.shadow.camera,{left:-145,right:145,top:145,bottom:-145,near:1,far:350});this.sun.shadow.bias=-.0005;this.sun.shadow.normalBias=.25;this.scene.add(this.sun);
+    this.sun=new THREE.DirectionalLight(0xffeed6,3.5);this.sun.position.set(-225,390,195);this.sun.castShadow=true;this.sun.shadow.mapSize.set(2048,2048);Object.assign(this.sun.shadow.camera,{left:-440,right:440,top:440,bottom:-440,near:1,far:1000});this.sun.shadow.bias=-.0005;this.sun.shadow.normalBias=.25;this.scene.add(this.sun);
     this.selectionRing.visible=false;this.selectionRing.renderOrder=5;
     this.scene.add(this.city,this.cars,this.ghost,this.observationGuide.group,this.observationLinks.group,this.steeringGuide.group,this.directions.group,this.blockage.group,this.selectionRing);this.resize();this.resizeObserver=new ResizeObserver(()=>this.resize());this.resizeObserver.observe(container);
   }
@@ -61,7 +63,7 @@ export class CityScene {
     this.carMeshes.clear();
     this.renderer.dispose();
   }
-  resize(){const {width,height}=this.container.getBoundingClientRect();this.renderer.setSize(width,height,false);const aspect=width/height,span=95;this.camera.left=-span*aspect;this.camera.right=span*aspect;this.camera.top=span;this.camera.bottom=-span;this.camera.updateProjectionMatrix();}
+  resize(){const {width,height}=this.container.getBoundingClientRect();this.renderer.setSize(width,height,false);const aspect=width/height,span=Math.max(MAP.depth*.6,MAP.width/(2*aspect)*1.15);this.camera.left=-span*aspect;this.camera.right=span*aspect;this.camera.top=span;this.camera.bottom=-span;this.camera.updateProjectionMatrix();}
   pick(clientX:number,clientY:number){const rect=this.canvas.getBoundingClientRect();this.pointer.set((clientX-rect.left)/rect.width*2-1,-(clientY-rect.top)/rect.height*2+1);this.ray.setFromCamera(this.pointer,this.camera);const p=new THREE.Vector3();return this.ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0,1,0),0),p)?pt(p.x,p.z):null;}
   pickVehicle(clientX:number,clientY:number,tolerance=8):number|null {
     const rect=this.canvas.getBoundingClientRect();
@@ -91,7 +93,7 @@ export class CityScene {
     }
     return null;
   }
-  home(){this.camera.position.set(130,155,150);this.controls.target.set(0,0,3);this.camera.zoom=1;this.camera.updateProjectionMatrix();this.controls.update();}
+  home(){this.camera.position.set(390,465,450);this.controls.target.set(0,0,MAP.centerZ);this.camera.zoom=1;this.camera.updateProjectionMatrix();this.controls.update();}
   zoom(factor:number){this.camera.zoom=THREE.MathUtils.clamp(this.camera.zoom*factor,this.controls.minZoom,this.controls.maxZoom);this.camera.updateProjectionMatrix();}
   setCameraInteraction(rotate:boolean,exploring:boolean){
     this.controls.mouseButtons.LEFT=exploring?(rotate?THREE.MOUSE.ROTATE:THREE.MOUSE.PAN):null;
@@ -106,16 +108,16 @@ export class CityScene {
     this.camera.position.copy(this.controls.target).add(offset.setFromSpherical(spherical));
     this.controls.update();
   }
-  top(){this.camera.position.set(this.controls.target.x,230,this.controls.target.z+.1);this.controls.update();}
+  top(){this.camera.position.set(this.controls.target.x,650,this.controls.target.z+.1);this.controls.update();}
   setNight(value:boolean){this.night=value;this.renderer.setClearColor(value?0x172a32:0xe8ece4);this.ambient.intensity=value?.65:2.3;this.sun.intensity=value?.8:3.5;this.sun.color.setHex(value?0x9fbfff:0xffeed6);}
   rebuild(world:World){
     this.selectedVehicleId=null;this.selectionRing.visible=false;
     this.directions.clear();
     dispose(this.city);this.signalMeshes=[];
-    const ground=box(240,.8,205,0xc3d3b7,0,-.6,3);this.city.add(ground);
-    const grid=new THREE.GridHelper(240,48,0xb8c9ac,0xb8c9ac);grid.position.y=-.17;(grid.material as THREE.Material).transparent=true;(grid.material as THREE.Material).opacity=.35;this.city.add(grid);
-    this.city.add(box(19,.12,205,0xaabf9d,28,-.11,3),box(15,.13,205,0x79b6bb,28,-.04,3));
-    for(let z=-94;z<100;z+=9)this.city.add(box(3,.015,.13,0xa0cfd0,26+(Math.sin(z)*3),.04,z));
+    const ground=box(MAP.width,.8,MAP.depth,0xc3d3b7,0,-.6,MAP.centerZ);this.city.add(ground);
+    const grid=new THREE.GridHelper(MAP.width,MAP.width/5,0xb8c9ac,0xb8c9ac);grid.position.set(0,-.17,MAP.centerZ);grid.scale.z=MAP.depth/MAP.width;(grid.material as THREE.Material).transparent=true;(grid.material as THREE.Material).opacity=.35;this.city.add(grid);
+    this.city.add(box(MAP.riverBankWidth,.12,MAP.depth,0xaabf9d,MAP.riverX,-.11,MAP.centerZ),box(MAP.riverWidth,.13,MAP.depth,0x79b6bb,MAP.riverX,-.04,MAP.centerZ));
+    for(let z=MAP.centerZ-MAP.depth/2+8;z<MAP.centerZ+MAP.depth/2-8;z+=9)this.city.add(box(3,.015,.13,0xa0cfd0,MAP.riverX-2+(Math.sin(z)*3),.04,z));
     for(const road of world.roads)this.drawRoad(road);
     const nodes=new Map<string,{p:Point;width:number;count:number}>();
     for(const road of world.roads)for(const p of [road.points[0],road.points.at(-1)!]){const k=`${p.x.toFixed(1)},${p.z.toFixed(1)}`;const existing=nodes.get(k);if(existing){existing.count++;existing.width=Math.max(existing.width,road.oneWay?road.width/2:road.width);}else nodes.set(k,{p,width:road.oneWay?road.width/2:road.width,count:1});}
@@ -130,9 +132,9 @@ export class CityScene {
       const q=world.nearest(pt(h.x,h.z));if(q)this.city.add(ribbon([pt(h.x,h.z),q.point],6.4,0xb5b6a6,.025));
     }
     let seed=42;const random=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;};
-    for(let i=0;i<260;i++){
-      const p=pt((random()-.5)*215,(random()-.5)*177),r=1.2+random()*1.2,q=world.nearest(p);
-      if(Math.abs(p.x-28)<13||q&&q.distance<q.road.width*(q.road.oneWay?.5:1)+4||world.houses.some(h=>Math.hypot(h.x-p.x,h.z-p.z)<7))continue;
+    for(let i=0;i<1200;i++){
+      const p=pt((random()-.5)*(MAP.width-25),MAP.centerZ+(random()-.5)*(MAP.depth-25)),r=1.2+random()*1.2,q=world.nearest(p);
+      if(Math.abs(p.x-MAP.riverX)<MAP.riverBankWidth/2+4||q&&q.distance<q.road.width*(q.road.oneWay?.5:1)+4||world.houses.some(h=>Math.hypot(h.x-p.x,h.z-p.z)<7))continue;
       this.tree(p.x,p.z,r,random()>.5?0x7f9f6a:0x93ad77);
     }
     // Little planted islands make circular junctions immediately legible.
@@ -151,9 +153,41 @@ export class CityScene {
 
       }
     });
+    this.batchStaticMeshes();
     this.city.updateMatrixWorld(true);
     this.observationObstacles=this.city.children.filter(o=>o instanceof THREE.Mesh||o instanceof THREE.Group)
       .map(object=>({object,bounds:new THREE.Box3().setFromObject(object)}));
+  }
+  /** Batch by material and spatial tile, retaining local raycast/culling bounds. */
+  private batchStaticMeshes(){
+    this.city.updateMatrixWorld(true);
+    const buckets=new Map<string,{material:THREE.Material;cast:boolean;receive:boolean;geometries:THREE.BufferGeometry[]}>();
+    const meshes:THREE.Mesh[]=[];
+    this.city.traverse(o=>{if(o instanceof THREE.Mesh&&!Array.isArray(o.material)&&!o.material.userData.transient)meshes.push(o);});
+    for(const mesh of meshes){
+      const geometry=mesh.geometry.clone().applyMatrix4(mesh.matrixWorld);
+      geometry.computeBoundingBox();
+      const center=geometry.boundingBox!.getCenter(new THREE.Vector3());
+      const material=mesh.material as THREE.Material;
+      const key=`${material.uuid}:${mesh.castShadow}:${mesh.receiveShadow}:${Math.floor(center.x/60)}:${Math.floor(center.z/60)}:${Object.keys(geometry.attributes).sort().join(',')}`;
+      let bucket=buckets.get(key);
+      if(!bucket){bucket={material,cast:mesh.castShadow,receive:mesh.receiveShadow,geometries:[]};buckets.set(key,bucket);}
+      bucket.geometries.push(geometry);
+      mesh.removeFromParent();mesh.geometry.dispose();
+    }
+    for(const child of [...this.city.children])if(child instanceof THREE.Group&&!child.children.length)this.city.remove(child);
+    for(const bucket of buckets.values()){
+      const geometry=mergeGeometries(bucket.geometries);
+      for(const source of bucket.geometries)source.dispose();
+      if(!geometry)throw new Error('Không thể gộp hình học thành phố.');
+      const mesh=new THREE.Mesh(geometry,bucket.material);mesh.castShadow=bucket.cast;mesh.receiveShadow=bucket.receive;
+      this.city.add(mesh);
+    }
+  }
+  project(point:Point){
+    const rect=this.canvas.getBoundingClientRect();
+    const p=new THREE.Vector3(point.x,point.y,point.z).project(this.camera);
+    return {x:rect.left+(p.x+1)*rect.width/2,y:rect.top+(1-p.y)*rect.height/2};
   }
   tree(x:number,z:number,r:number,color:number){this.city.add(cylinder(.2,2.3,0x8b7960,x,1.15,z,6));const crown=new THREE.Mesh(new THREE.IcosahedronGeometry(r,1),mat(color));crown.scale.y=1.35;crown.position.set(x,3+r*.4,z);crown.castShadow=true;this.city.add(crown);}
   drawRoad(road:Road){

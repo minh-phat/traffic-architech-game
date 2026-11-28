@@ -27,11 +27,10 @@ try{
   assert.equal(await page.locator('#observation-front-verticalAngle').inputValue(),'85');
   await page.waitForFunction(()=>window.__PHO_FLOW__.snapshot().vehicles>3);
   await page.click('#play-pause');await page.click('#camera-top');await page.waitForTimeout(200);
-  const map=await page.locator('#city-canvas').boundingBox();
-  const vehicles=await page.evaluate(()=>window.__PHO_FLOW__.simulation.vehicles.map(v=>({id:v.id,kind:v.kind,x:v.pose.x,z:v.pose.z})));
+  const vehicles=await page.evaluate(()=>window.__PHO_FLOW__.simulation.vehicles.map(v=>({id:v.id,kind:v.kind,x:v.pose.x,y:v.pose.y,z:v.pose.z})));
   let selected;
   for(const v of vehicles){
-    const x=map.x+map.width/2+v.x*map.height/190,y=map.y+map.height/2+(v.z-3)*map.height/190;
+    const {x,y}=await page.evaluate(v=>window.__PHO_FLOW__.project(v.x,v.z,v.y??0),v);
     if(!await page.evaluate(({x,y})=>document.elementFromPoint(x,y)?.id==='city-canvas',{x,y}))continue;
     await page.mouse.click(x,y);
     if((await page.evaluate(()=>window.__PHO_FLOW__.snapshot())).selectedVehicleId===v.id){selected=v;break;}

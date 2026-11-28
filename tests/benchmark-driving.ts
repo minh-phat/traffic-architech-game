@@ -1,9 +1,10 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { serialize } from 'node:v8';
 import { Simulation, demoWorld, overlaps } from '../src/simulation';
+import { cityWorld } from '../src/city-world';
 
 let seed=Number(process.argv[2]??1);
-const sim=new Simulation(demoWorld(),()=>{seed=(1664525*seed+1013904223)>>>0;return seed/4294967296;});
+const sim=new Simulation(process.argv[5]==='city'?cityWorld():demoWorld(),()=>{seed=(1664525*seed+1013904223)>>>0;return seed/4294967296;});
 sim.target=Number(process.argv[3]??25);
 const duration=Number(process.argv[4]??360),samples:number[]=[];
 let contacts=0;

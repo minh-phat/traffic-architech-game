@@ -12,7 +12,7 @@ export function GameHeader({ state, send }: GameProps) {
       </a>
       <span className="header-divider">
       </span>
-      <div className="project-name">Khu phố của bạn <span className="tag">SANDBOX</span>
+      <div className="project-name">Thành phố của bạn <span className="tag">SANDBOX</span>
         <small>
           <span className="status-dot">
           </span> <span id="save-status">{state.saveStatus}</span>

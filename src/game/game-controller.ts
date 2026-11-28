@@ -1,6 +1,8 @@
+import { cityWorld } from '../city-world';
+import { insideMap } from '../map-config';
 import { CityScene } from '../scene';
 import { Timeline } from '../timeline';
-import { Simulation, demoWorld, pt, curve, dist, sampled, protectedSignalPhases, type Point } from '../simulation';
+import { Simulation, pt, curve, dist, sampled, protectedSignalPhases, type Point } from '../simulation';
 import { readObservationProfiles, defaultObservationProfiles } from '../vehicle-observation';
 import { blockerBearing, selectedBlocker } from '../vehicle-blockage';
 import { STATE_LABELS } from '../driving';
@@ -12,7 +14,7 @@ const observationStorageKey = 'pho-flow-observation-v1';
 
 /** Owns the mutable simulation and WebGL resources. UI is published as immutable snapshots. */
 export function createGameController(canvas: HTMLCanvasElement, container: HTMLElement, store: GameStore) {
-  const world = demoWorld();
+  const world = cityWorld();
   const sim = new Simulation(world);
   const timeline = new Timeline(sim);
   const scene = new CityScene(canvas, container);
@@ -131,7 +133,7 @@ export function createGameController(canvas: HTMLCanvasElement, container: HTMLE
   }
   function clickMap(p: Point) {
     const { tool, width, bridgeHeight, roundRadius, signalPlan } = state();
-    if (Math.abs(p.x) > 115 || Math.abs(p.z) > 96) { toast('Hãy xây dựng bên trong khu đất.'); return; }
+    if (!insideMap(p.x, p.z)) { toast('Hãy xây dựng bên trong khu đất.'); return; }
     if (tool === 'select') {
       const q = world.nearest(p);
       if (q && q.distance < q.road.width + 2) {
@@ -271,6 +273,7 @@ export function createGameController(canvas: HTMLCanvasElement, container: HTMLE
   }
   const debug = {
     snapshot: () => ({ vehicles: sim.vehicles.length, roads: world.roads.length, houses: world.houses.length, completed: sim.completed, time: sim.time, paused: sim.paused, drivingSide: world.drivingSide, selectedVehicleId: scene.selectedVehicleId, observationVisible: scene.observationGuide.group.visible, observedVehicleId: scene.observedVehicleId, observations: scene.observations, observationLinkIds: scene.observationLinks.ids, directionVehicleIds: scene.directions.group.visible ? scene.directions.group.children.map(g => Number(g.name.replace('vehicle-direction-', ''))) : [] }),
+    project: (x: number, z: number, y = 0) => scene.project({ x, y, z }),
     get world() { return world; }, get simulation() { return sim; },
   };
   const debugWindow = window as unknown as { __PHO_FLOW__?: typeof debug; };

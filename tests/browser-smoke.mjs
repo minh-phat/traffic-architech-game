@@ -19,11 +19,10 @@ try {
   await page.uncheck('#show-directions');assert.equal(await page.locator('#directions-legend').isVisible(),false);
   // Select actual rendered vehicles using map clicks, with all-directions initially enabled.
   await page.click('#camera-top');await page.waitForTimeout(200);
-  const map=await page.locator('#city-canvas').boundingBox();
   async function chooseVehicle(exclude=null){
-    const vehicles=await page.evaluate(()=>window.__PHO_FLOW__.simulation.vehicles.map(v=>({id:v.id,x:v.pose.x,z:v.pose.z})));
+    const vehicles=await page.evaluate(()=>window.__PHO_FLOW__.simulation.vehicles.map(v=>({id:v.id,x:v.pose.x,y:v.pose.y,z:v.pose.z})));
     for(const v of vehicles.filter(v=>v.id!==exclude)){
-      const x=map.x+map.width/2+v.x*map.height/190,y=map.y+map.height/2+(v.z-3)*map.height/190;
+      const {x,y}=await page.evaluate(v=>window.__PHO_FLOW__.project(v.x,v.z,v.y??0),v);
       if(!await page.evaluate(({x,y})=>document.elementFromPoint(x,y)?.id==='city-canvas',{x,y}))continue;
       await page.mouse.click(x,y);
       if((await page.evaluate(()=>window.__PHO_FLOW__.snapshot())).selectedVehicleId===v.id)return v.id;
@@ -45,7 +44,7 @@ try {
   await page.uncheck('#show-directions');await chooseVehicle();
   // Floating traffic panels can cover the old fixed map coordinate. Click an
   // actual empty canvas point so the test exercises map deselection.
-  const emptyPoints=[[-100,72],[100,72],[-100,-72],[100,-72]].map(([x,z])=>({x:map.x+map.width/2+x*map.height/190,y:map.y+map.height/2+z*map.height/190}));
+  const emptyPoints=await page.evaluate(()=>[[-270,220],[270,220],[-270,-220],[270,-220]].map(([x,z])=>window.__PHO_FLOW__.project(x,z)));
   let emptyPoint;
   for(const point of emptyPoints)if(await page.evaluate(({x,y})=>document.elementFromPoint(x,y)?.id==='city-canvas',point)){emptyPoint=point;break;}
   assert.ok(emptyPoint,'An empty map point must be outside floating panels');
@@ -73,21 +72,20 @@ try {
   await page.click('#help');assert.equal(await page.locator('#help-dialog').isVisible(),true);await page.click('#start-building');
   await page.click('#play-pause');
   // Build a road by clicking in the map. Use top view and the camera projection for stable world coordinates.
-  await page.click('#camera-top');await page.click('[data-tool=road]');
-  const canvas=await page.locator('#city-canvas').boundingBox();
-  // Top view preserves world x/z. Draw at z=-80, away from the sample district.
-  const worldPixel=(x,z)=>({x:canvas.x+canvas.width/2+x*canvas.height/190,y:canvas.y+canvas.height/2+(z-3)*canvas.height/190});
+  await page.click('#camera-top');await page.waitForTimeout(300);await page.click('[data-tool=road]');
+  // Build beyond the old boundary to exercise the expanded construction area.
+  const worldPixel=(x,z)=>page.evaluate(({x,z})=>window.__PHO_FLOW__.project(x,z),{x,z});
   const beforeRoads=(await page.evaluate(()=>window.__PHO_FLOW__.snapshot())).roads;
-  for(const p of [worldPixel(-40,-80),worldPixel(5,-80)])await page.mouse.click(p.x,p.y);
+  for(const p of [await worldPixel(-40,-210),await worldPixel(5,-210)])await page.mouse.click(p.x,p.y);
   const afterRoads=(await page.evaluate(()=>window.__PHO_FLOW__.snapshot())).roads;assert.ok(afterRoads>beforeRoads,'Road tool must create a road');
-  await page.click('[data-tool=house]');let p=worldPixel(-25,-67);await page.mouse.click(p.x,p.y);
+  await page.click('[data-tool=house]');let p=await worldPixel(-25,-223);await page.mouse.click(p.x,p.y);
   assert.equal((await page.evaluate(()=>window.__PHO_FLOW__.snapshot())).houses,paused.houses+1,'House tool must place a house beside the new road');
   await page.click('#undo');await page.click('#undo');assert.equal((await page.evaluate(()=>window.__PHO_FLOW__.snapshot())).roads,beforeRoads);
-  await page.click('[data-tool=curve]');for(const point of [worldPixel(-100,-72),worldPixel(-85,-50),worldPixel(-105,-48)])await page.mouse.click(point.x,point.y);
+  await page.click('[data-tool=curve]');for(const point of [await worldPixel(-100,-72),await worldPixel(-85,-50),await worldPixel(-105,-48)])await page.mouse.click(point.x,point.y);
   assert.ok((await page.evaluate(()=>window.__PHO_FLOW__.snapshot())).roads>beforeRoads,'Curve tool must create a road');await page.click('#undo');
-  await page.click('[data-tool=bridge]');for(const point of [worldPixel(-5,-80),worldPixel(55,-80)])await page.mouse.click(point.x,point.y);
+  await page.click('[data-tool=bridge]');for(const point of [await worldPixel(-5,-80),await worldPixel(55,-80)])await page.mouse.click(point.x,point.y);
   assert.ok((await page.evaluate(()=>window.__PHO_FLOW__.snapshot())).roads>beforeRoads,'Bridge tool must create a road');await page.click('#undo');
-  await page.click('[data-tool=roundabout]');p=worldPixel(-100,-66);await page.mouse.click(p.x,p.y);
+  await page.click('[data-tool=roundabout]');p=await worldPixel(-100,-75);await page.mouse.click(p.x,p.y);
   assert.ok((await page.evaluate(()=>window.__PHO_FLOW__.snapshot())).roads>beforeRoads,'Roundabout tool must create circular roads');await page.click('#undo');
   // Configure the new driving controls through the UI and verify undo/save/load.
   if(!(await page.evaluate(()=>window.__PHO_FLOW__.snapshot())).paused)await page.click('#play-pause');
@@ -96,7 +94,7 @@ try {
   await page.screenshot({path:'test-results/protected-signals.png'});
   await page.click('#undo');assert.equal(await page.locator('#signal-plan').inputValue(),'shared');
   await page.click('#tab-build');await page.keyboard.press('Escape');
-  p=worldPixel(-65,0);await page.mouse.click(p.x,p.y);assert.equal(await page.locator('#selected-road').isVisible(),true);
+  p=await worldPixel(-65,0);await page.mouse.click(p.x,p.y);assert.equal(await page.locator('#selected-road').isVisible(),true);
   await page.selectOption('#road-priority','1');await page.selectOption('#road-control','stop');await page.selectOption('#junction-mode','zipper');await page.click('#apply-width');
   assert.equal(await page.evaluate(()=>window.__PHO_FLOW__.world.roads.some(road=>road.priority===1&&road.control==='stop'&&road.junctionMode==='zipper')),true);
   await page.click('#save');await page.click('#load');
@@ -104,4 +102,8 @@ try {
   await page.setViewportSize({width:390,height:844});await page.screenshot({path:'test-results/mobile.png',fullPage:true});
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true,'Mobile must not overflow horizontally');
   assert.deepEqual(errors,[]);console.log('Browser smoke passed: WebGL, traffic, single-vehicle selection/switch/clear, direction display modes, pause, density, driving-side switch/reset/undo/save/load, night mode, protected signal phases, road priority/stop/zipper controls, road/curve/bridge/roundabout/house placement, undo, save/load, help, mobile.');
+} catch(error) {
+  await page.screenshot({path:'test-results/browser-failure.png',fullPage:true});
+  console.error('Map feedback:',await page.locator('#toast').textContent());
+  throw error;
 } finally {await browser.close();}

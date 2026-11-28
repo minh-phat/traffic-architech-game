@@ -23,6 +23,21 @@ Next.js App Router render giao diện bằng các component React tại `src/com
 
 Hook `src/hooks/use-traffic-game.ts` kết nối component với bộ điều khiển, chỉ khởi tạo mô phỏng và WebGL sau khi mount, đăng ký phím tắt/sự kiện đóng trang và dọn tài nguyên khi unmount. `src/game/game-state.ts` cung cấp các snapshot bất biến và action có kiểu; `src/game/game-controller.ts` quản lý mô phỏng, thao tác bản đồ, camera, lưu/mở bản đồ và vòng lặp WebGL. Snapshot giao diện cập nhật tối đa khoảng 10 lần/giây, thống kê mỗi 0,5 giây; render 3D chạy độc lập. Các module mô phỏng TypeScript giữ nguyên.
 
+## Bản đồ thành phố
+
+Bản đồ mặc định rộng **600 × 500 m**, giữ khu phố ban đầu ở trung tâm, mở thêm
+khu dân cư phía tây, dãy nhà thương mại phía đông và các tuyến đường bao.
+Có 168 nhà, 134 đoạn đường (khoảng 6,8 km), 7 tuyến qua sông và 8 vị trí đèn.
+Các nhà đều nối vào mạng đường và có thể đi tới/đi về bằng cả xe tải.
+Mật độ xe mặc định vẫn là 50; có thể điều chỉnh trong tab Giao thông.
+
+`src/map-config.ts` quản lý kích thước đất, giới hạn xây dựng và sông dùng chung
+cho cảnh 3D và bộ điều khiển. `src/city-world.ts` sinh bố cục cố định và các lô nhà
+cạnh đường; `demoWorld()` giữ map nhỏ để kiểm tra hồi quy mô phỏng.
+Camera tự căn theo tỷ lệ màn hình, có thể thu phóng để xem xe và xây dựng chi tiết.
+Cảnh tĩnh được gộp theo vật liệu và từng vùng để giảm số lượt vẽ.
+Bản lưu cũ vẫn mở được trên nền đất lớn; nhấn tải bản lưu sẽ thay thế bố cục đang xem.
+
 ## Điều khiển
 
 - **1–8**: khám phá, đường thẳng, đường cong, cầu, vòng xoay, nhà, đèn, tháo dỡ.
@@ -47,7 +62,7 @@ Xe giới hạn tốc độ theo khoảng dừng trong tầm quan sát. Dự đo
 
 Đổi tuyến được đánh giá định kỳ ở các thời điểm phân tán theo xe, với chi phí giây chạy và giây chờ hàng xe được làm mượt. Tuyến mới phải tiết kiệm ít nhất 3 giây và 15% chi phí dự kiến, có khoảng chờ giữa các lần đổi. Bộ tìm đường dùng hàng đợi ưu tiên. Quan sát dùng lưới không gian và chia sẻ điểm thân xe trong mỗi bước; dự đoán lọc nhanh bằng vùng bao trước khi kiểm tra thân xe chính xác. Vòng hiển thị dành khoảng 8 ms cho các bước mô phỏng mỗi khung hình và chặn tích lũy bước trễ; một bước riêng lẻ vẫn có thể vượt ngân sách này.
 
-Đo mô phỏng không có render bằng `npm run benchmark:driving -- 1 25 360` (seed, số xe mục tiêu, số giây). Sau 120 giây mô phỏng ngừng sinh xe để đo khả năng thoát hàng chờ. Kết quả ghi vào `test-results/driving-benchmark.json`, gồm số chuyến hoàn tất, xe còn lại, số lần thân xe chồng lấn và thời gian xử lý bước median/p95/p99. Các số này đo CPU mô phỏng, không phải FPS trình duyệt.
+Đo mô phỏng không có render bằng `npm run benchmark:driving -- 1 25 360` (seed, số xe mục tiêu, số giây). Sau 120 giây mô phỏng ngừng sinh xe để đo khả năng thoát hàng chờ. Kết quả ghi vào `test-results/driving-benchmark.json`, gồm số chuyến hoàn tất, xe còn lại, số lần thân xe chồng lấn và thời gian xử lý bước median/p95/p99. Các số này đo CPU mô phỏng, không phải FPS trình duyệt. Thêm đối số `city` để đo map lớn, ví dụ `npm run benchmark:driving -- 7 40 90 city`.
 
 Các trạng thái phân biệt chạy, bám xe, chờ đèn, nhường đường, dừng bắt buộc, chờ phía ra thông thoáng, nhập dòng, bị chặn, lùi và chờ trong nhà. Thời gian chờ đèn hoặc bám hàng xe không tự kích hoạt lùi. Giao lộ xác định từ mạng đường, có thông tin nhánh vào/ra, quyền ưu tiên và vùng xung đột. Xe trong vòng xoay, xe đã vào giao lộ, đường chính, biển nhường/dừng, thứ tự đến và nhập dòng luân phiên được xử lý riêng. Chỉ xe gần phía trước, thực sự chắn hoặc sắp cắt hướng đi trong thời gian ngắn, mới làm xe nhường. Xe xa, ở phía sau hoặc đã đi qua không giữ xe lại; khi lối phía trước trống xe tiếp tục ngay. Hai quỹ đạo không xung đột có thể cùng đi.
 
