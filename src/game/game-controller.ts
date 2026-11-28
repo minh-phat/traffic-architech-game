@@ -266,7 +266,7 @@ export function createGameController(canvas: HTMLCanvasElement, container: HTMLE
       sim.step(1 / 60); timeline.record(); accumulator -= 1 / 60; steps++;
       if (performance.now() >= deadline) break;
     }
-    scene.update(sim, 1);
+    scene.update(sim, sim.paused?1:1-Math.exp(-elapsed*30));
     uiClock += elapsed; statsClock += elapsed;
     if (uiClock >= .1) { publish(statsClock >= .5); uiClock = 0; if (statsClock >= .5) statsClock = 0; }
     animationFrame = requestAnimationFrame(frame);

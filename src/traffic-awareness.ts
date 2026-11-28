@@ -37,30 +37,32 @@ function intersects(a:Corridor,b:Corridor){
 /** Data-only awareness: no scene synchronization, mesh sampling or raycasting.
  * Nearby bodies cover overtaking/reverse manoeuvres; future route corridors
  * cover bends and crossing approaches, even when hidden by scenery. */
-export function trafficAwareness(vehicles:Vehicle[],profiles:ObservationProfiles):Map<number,VehicleObservations>{
+export function trafficAwareness(vehicles:Vehicle[],profiles:ObservationProfiles,observers?:ReadonlySet<number>):Map<number,VehicleObservations>{
   const active=vehicles.filter(v=>!v.arrived&&!v.inGarage),grid=new SpatialGrid<Vehicle>();
   const corridors=new Map<number,Corridor>(),result=new Map<number,VehicleObservations>();
   for(const v of active){
     grid.insert(v,v.pose.x,v.pose.z);
-    corridors.set(v.id,corridor(v,Math.max(profiles[v.kind].front.range,Math.abs(v.velocity??v.speed)*3+SPECS[v.kind].length)));
+
   }
-  const samples=new Map(active.map(v=>[v.id,vehicleObservationSamples(v)]));
+  const getCorridor=(v:Vehicle)=>{let value=corridors.get(v.id);if(!value){value=corridor(v,Math.max(profiles[v.kind].front.range,Math.abs(v.velocity??v.speed)*3+SPECS[v.kind].length));corridors.set(v.id,value);}return value;};
+  const samples=new Map<number,ReturnType<typeof vehicleObservationSamples>>();
   for(const v of active){
+    if(observers&&!observers.has(v.id))continue;
     const eye=vehicleObservationPose(v);
-    const profile=profiles[v.kind],seen:VehicleObservations={front:[],rear:[]},own=corridors.get(v.id)!;
+    const profile=profiles[v.kind],seen:VehicleObservations={front:[],rear:[]},own=getCorridor(v);
     for(const other of grid.query(v.pose.x,v.pose.z,Math.max(profile.front.range,profile.rear.range)+7)){
       if(other===v)continue;
       const dx=other.pose.x-v.pose.x,dz=other.pose.z-v.pose.z,distance=Math.hypot(dx,dz);
       const body=SPECS[other.kind],reach=Math.hypot(body.length/2,body.width/2,2.5);
       if(Math.hypot(dx,other.pose.y-eye.y,dz)>Math.max(profile.front.range,profile.rear.range)+reach)continue;
       const local=Math.abs(v.pose.y-other.pose.y)<=2.5&&distance<=(SPECS[v.kind].length+body.length)/2+4;
-      const crossing=intersects(own,corridors.get(other.id)!);
+      const crossing=intersects(own,getCorridor(other));
       if(Math.abs(v.pose.y-other.pose.y)>2.5&&!crossing)continue;
       const relevant=local||crossing;
       // Adjacent traffic must remain available to the steering search: a clear
       // current corridor does not imply a safe detour into a neighbouring one.
       const entry={id:other.id,kind:other.kind,distance:Math.hypot(dx,other.pose.y-eye.y,dz),sampleIndex:0,relation:relevant?'corridor' as const:'adjacent' as const};
-      const points=samples.get(other.id)!;
+      let points=samples.get(other.id);if(!points){points=vehicleObservationSamples(other);samples.set(other.id,points);}
       const front=points.findIndex(p=>pointInObservationSector(eye,p,profile.front));
       const rear=points.findIndex(p=>pointInObservationSector(eye,p,profile.rear,true));
       if(front>=0)seen.front.push({...entry,sampleIndex:front});

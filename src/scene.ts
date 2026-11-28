@@ -3,6 +3,7 @@ import {VehicleSteering} from './vehicle-steering';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { VehicleBatches } from './vehicle-batches';
 import { MAP } from './map-config';
 import { VehicleBlockage } from './vehicle-blockage';
 import { VehicleDirections } from './vehicle-directions';
@@ -15,7 +16,7 @@ const materials=new Map<string,THREE.MeshStandardMaterial>();
 function mat(color:number,roughness=.8){const key=`${color}-${roughness}`;if(!materials.has(key))materials.set(key,new THREE.MeshStandardMaterial({color,roughness}));return materials.get(key)!;}
 function box(w:number,h:number,d:number,color:number,x=0,y=0,z=0){const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(color));mesh.position.set(x,y,z);mesh.castShadow=true;mesh.receiveShadow=true;return mesh;}
 function cylinder(r:number,h:number,color:number,x=0,y=0,z=0,segments=16){const mesh=new THREE.Mesh(new THREE.CylinderGeometry(r,r,h,segments),mat(color));mesh.position.set(x,y,z);mesh.castShadow=true;mesh.receiveShadow=true;return mesh;}
-function dispose(group:THREE.Object3D){group.traverse(o=>{if(o instanceof THREE.Mesh||o instanceof THREE.Line){o.geometry.dispose();const list=Array.isArray(o.material)?o.material:[o.material];for(const material of list)if(material.userData.transient)material.dispose();}});group.clear();}
+function dispose(group:THREE.Object3D){group.traverse(o=>{if(o instanceof THREE.Mesh||o instanceof THREE.Line){if(!o.geometry.userData.sharedVehicle)o.geometry.dispose();const list=Array.isArray(o.material)?o.material:[o.material];for(const material of list)if(material.userData.transient)material.dispose();}});group.clear();}
 function ribbon(points:Point[],width:number,color:number,height=.06){
   const vertices:number[]=[],indices:number[]=[];
   points.forEach((p,i)=>{const a=points[Math.max(i-1,0)],b=points[Math.min(i+1,points.length-1)],l=dist(a,b)||1,nx=(b.z-a.z)/l,nz=-(b.x-a.x)/l;vertices.push(p.x+nx*width/2,p.y+height,p.z+nz*width/2,p.x-nx*width/2,p.y+height,p.z-nz*width/2);if(i<points.length-1){const v=i*2;indices.push(v,v+1,v+2,v+1,v+3,v+2);}});
@@ -24,6 +25,8 @@ function ribbon(points:Point[],width:number,color:number,height=.06){
 }
 function offsetPath(points:Point[],offset:number){return points.map((p,i)=>{const a=points[Math.max(0,i-1)],b=points[Math.min(points.length-1,i+1)],l=dist(a,b)||1;return {...p,x:p.x+(b.z-a.z)/l*offset,z:p.z-(b.x-a.x)/l*offset};});}
 export class CityScene {
+  private vehicleGeometry=new Map<string,THREE.BufferGeometry>();
+  private vehicleBatches=new VehicleBatches();
   renderer:THREE.WebGLRenderer;scene=new THREE.Scene();camera=new THREE.OrthographicCamera();controls:OrbitControls;
   city=new THREE.Group();cars=new THREE.Group();ghost=new THREE.Group();carMeshes=new Map<number,THREE.Group>();signalMeshes:{mesh:THREE.Mesh;index:number;vertical:boolean;turn?:'straight'|'left'|'right'}[]=[];
   ray=new THREE.Raycaster();pointer=new THREE.Vector2();night=false;debug=false;sun:THREE.DirectionalLight;ambient:THREE.HemisphereLight;
@@ -44,7 +47,7 @@ export class CityScene {
     this.ambient=new THREE.HemisphereLight(0xeaf5ff,0x7e8a69,2.3);this.scene.add(this.ambient);
     this.sun=new THREE.DirectionalLight(0xffeed6,3.5);this.sun.position.set(-225,390,195);this.sun.castShadow=true;this.sun.shadow.mapSize.set(2048,2048);Object.assign(this.sun.shadow.camera,{left:-440,right:440,top:440,bottom:-440,near:1,far:1000});this.sun.shadow.bias=-.0005;this.sun.shadow.normalBias=.25;this.scene.add(this.sun);
     this.selectionRing.visible=false;this.selectionRing.renderOrder=5;
-    this.scene.add(this.city,this.cars,this.ghost,this.observationGuide.group,this.observationLinks.group,this.steeringGuide.group,this.directions.group,this.blockage.group,this.selectionRing);this.resize();this.resizeObserver=new ResizeObserver(()=>this.resize());this.resizeObserver.observe(container);
+    this.scene.add(this.city,this.cars,this.ghost,this.observationGuide.group,this.observationLinks.group,this.steeringGuide.group,this.directions.group,this.blockage.group,this.selectionRing);this.cars.add(this.vehicleBatches.group);this.resize();this.resizeObserver=new ResizeObserver(()=>this.resize());this.resizeObserver.observe(container);
   }
   dispose(){
     this.resizeObserver.disconnect();
@@ -53,6 +56,7 @@ export class CityScene {
     const sceneMaterials=new Set<THREE.Material>();
     this.scene.traverse(object=>{
       if(object instanceof THREE.Mesh||object instanceof THREE.Line){
+        if(object instanceof THREE.InstancedMesh)object.dispose();
         geometries.add(object.geometry);
         for(const material of Array.isArray(object.material)?object.material:[object.material])sceneMaterials.add(material);
       }
@@ -61,7 +65,10 @@ export class CityScene {
     for(const material of sceneMaterials)material.dispose();
     this.sun.shadow.dispose();
     this.scene.clear();
+    for(const group of this.carMeshes.values())dispose(group);
     this.carMeshes.clear();
+    for(const geometry of this.vehicleGeometry.values())geometry.dispose();
+    this.vehicleGeometry.clear();
     this.renderer.dispose();
   }
   resize(){const {width,height}=this.container.getBoundingClientRect();this.renderer.setSize(width,height,false);const aspect=width/height,span=Math.max(MAP.depth*.6,MAP.width/(2*aspect)*1.15);this.camera.left=-span*aspect;this.camera.right=span*aspect;this.camera.top=span;this.camera.bottom=-span;this.camera.updateProjectionMatrix();}
@@ -70,11 +77,13 @@ export class CityScene {
     const rect=this.canvas.getBoundingClientRect();
     this.pointer.set((clientX-rect.left)/rect.width*2-1,-(clientY-rect.top)/rect.height*2+1);
     this.ray.setFromCamera(this.pointer,this.camera);
+    for(const child of this.vehicleBatches.group.children)if(child instanceof THREE.InstancedMesh)child.computeBoundingSphere();
     const hits=this.ray.intersectObject(this.cars,true).filter(hit=>hit.object instanceof THREE.Mesh);
     const first=hits[0];
     if(first){
       const obstruction=this.ray.intersectObject(this.city,true)[0];
       if(!obstruction||first.distance<obstruction.distance){
+        if(first.instanceId!==undefined)return first.object.userData.ids?.[first.instanceId]??null;
         let group:THREE.Object3D=first.object;
         while(group.parent&&group.parent!==this.cars)group=group.parent;
         if(typeof group.userData.vehicleId==='number')return group.userData.vehicleId;
@@ -216,7 +225,7 @@ export class CityScene {
   }
   makeVehicle(v:Vehicle){
     const g=new THREE.Group(),s=SPECS[v.kind];const palette=[0xf2eee2,0xdf8b69,0x74a8ad,0xe4bc66,0x677e91],color=v.kind==='car'?palette[v.id%palette.length]:s.color;
-    g.userData.vehicleId=v.id;
+    g.userData.vehicleId=v.id;g.userData.kind=v.kind;
     if(v.kind==='bike'){
       g.add(box(.55,.55,1.4,color,0,.65,0));g.add(box(.45,.2,.7,0x394740,0,.98,-.1));g.add(box(.55,.7,.4,0x506866,0,1.3,-.15));g.add(cylinder(.27,.35,v.id%2?0xf0e1b6:0xe3a985,0,1.85,-.12));g.add(box(.9,.07,.12,0x34453e,0,1.13,.55));
       for(const z of [-.7,.7]){const wheel=new THREE.Mesh(new THREE.CylinderGeometry(.31,.31,.18,10),mat(0x303a34));wheel.rotation.z=Math.PI/2;wheel.position.set(0,.34,z);if(z>0)wheel.name='front-wheel';g.add(wheel);}
@@ -237,7 +246,7 @@ export class CityScene {
       lamp('reverse',0xf5ffff,x*.55,-s.length/2-.08,.12);
       for(const z of [-s.length/2-.09,s.length/2+.05])lamp(side>0?'indicator-left':'indicator-right',0xffad18,x,z,.14);
     }
-    const wire=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(s.width+.16,2.1,s.length+.16)),new THREE.LineBasicMaterial({color:0xecae46}));(wire.material as THREE.Material).userData.transient=true;wire.position.y=1.1;wire.name='collision';wire.visible=this.debug;g.add(wire);g.traverse(o=>{if(o instanceof THREE.Mesh)o.castShadow=true;});this.cars.add(g);this.carMeshes.set(v.id,g);return g;
+    const wire=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(s.width+.16,2.1,s.length+.16)),new THREE.LineBasicMaterial({color:0xecae46}));(wire.material as THREE.Material).userData.transient=true;wire.position.y=1.1;wire.name='collision';wire.visible=this.debug;g.add(wire);g.traverse(o=>{if(o instanceof THREE.Mesh)o.castShadow=true;});g.children.forEach((child,index)=>{if(child instanceof THREE.Mesh||child instanceof THREE.Line){const key=`${v.kind}:${index}`;const shared=this.vehicleGeometry.get(key);if(shared){child.geometry.dispose();child.geometry=shared;}else{child.geometry.userData.sharedVehicle=true;this.vehicleGeometry.set(key,child.geometry);}}});this.carMeshes.set(v.id,g);return g;
   }
   private syncVehicles(sim:Simulation,alpha=1){
     const ids=new Set(sim.vehicles.map(v=>v.id));for(const [id,g]of this.carMeshes)if(!ids.has(id)){dispose(g);this.cars.remove(g);this.carMeshes.delete(id);}
@@ -256,6 +265,8 @@ export class CityScene {
   }
   update(sim:Simulation,alpha=1){
     this.syncVehicles(sim,alpha);
+    for(const group of this.carMeshes.values()){if(this.debug)this.cars.add(group);else group.removeFromParent();}
+    this.vehicleBatches.update(this.debug?[]:this.carMeshes.values());
     for(const signal of this.signalMeshes){const light=sim.world.lights[signal.index];if(light){const state=signalState(sim.time,light,signal.vertical,signal.turn);const m=signal.mesh.material as THREE.MeshStandardMaterial;m.color.setHex(state==='green'?0x7cda8a:state==='yellow'?0xffc34b:0xf26352);m.emissive.copy(m.color);}}
     const selected=sim.vehicles.find(v=>v.id===this.selectedVehicleId&&!v.inGarage);
     if(!selected)this.selectedVehicleId=null;

@@ -13,9 +13,10 @@ export class Timeline {
     if(this.sim.time<=this.frames[this.cursor].time+1e-6)return;
     // Continuing from an older checkpoint starts a new future.
     this.frames.length=this.cursor+1;
-    if(this.sim.time-this.end<.5-1e-6)return;
+    const interval=this.sim.vehicles.length>500?5:this.sim.vehicles.length>120?2:.5;
+    if(this.sim.time-this.end<interval-1e-6)return;
     this.frames.push(this.sim.snapshot());
-    if(this.frames.length>601)this.frames.shift();
+    while(this.frames.length>601||this.frames.length>1&&this.end-this.frames[0].time>300)this.frames.shift();
     this.cursor=this.frames.length-1;
   }
   seek(time:number){

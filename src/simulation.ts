@@ -383,8 +383,14 @@ export function annotateMovements(route:Route,world:World){
 export class Simulation {
   observationProfiles=defaultObservationProfiles();
   observations=new Map<number,VehicleObservations>();
-  refreshObservations(){
-    this.observations=trafficAwareness(this.vehicles,this.observationProfiles);
+  refreshObservations(stagger=false){
+    if(!stagger||this.vehicles.length<=120){this.observations=trafficAwareness(this.vehicles,this.observationProfiles);return;}
+    // Four deterministic phases give each driver a 15 Hz sensor update while
+    // physical collision sweeps remain at the integration frequency.
+    const phase=Math.round(this.time*60)%4,active=new Set(this.vehicles.filter(v=>!v.arrived&&!v.inGarage).map(v=>v.id));
+    const due=new Set([...active].filter(id=>id%4===phase||!this.observations.has(id)));
+    for(const id of this.observations.keys())if(!active.has(id))this.observations.delete(id);
+    for(const [id,seen] of trafficAwareness(this.vehicles,this.observationProfiles,due))this.observations.set(id,seen);
   }
   vehicles:Vehicle[]=[];time=0;completed=0;nextId=1;target=50;spawnClock=0;paused=false;types:Record<VehicleKind,boolean>={bike:true,car:true,truck:true};
   private driving=new DrivingSystem();
@@ -401,7 +407,7 @@ export class Simulation {
   }
   reset(){this.randomValues=[];this.randomCursor=0;this.vehicles=[];this.time=0;this.completed=0;this.spawnClock=0;this.driving=new DrivingSystem();this.observations.clear();}
   snapshot(){
-    return {randomCursor:this.randomCursor,time:this.time,completed:this.completed,nextId:this.nextId,spawnClock:this.spawnClock,
+    return {observations:this.vehicles.length>120?structuredClone(this.observations):undefined,randomCursor:this.randomCursor,time:this.time,completed:this.completed,nextId:this.nextId,spawnClock:this.spawnClock,
       observationProfiles:structuredClone(this.observationProfiles),target:this.target,types:{...this.types},driving:this.driving.snapshot(),
       vehicles:this.vehicles.map(({route,...state})=>({...structuredClone(state),route}))};
   }
@@ -410,7 +416,7 @@ export class Simulation {
     Object.assign(this.observationProfiles,structuredClone(snapshot.observationProfiles));
     this.time=snapshot.time;this.completed=snapshot.completed;this.nextId=snapshot.nextId;
     this.spawnClock=snapshot.spawnClock;this.target=snapshot.target;this.types={...snapshot.types};
-    this.observations.clear();
+    this.observations=snapshot.observations?structuredClone(snapshot.observations):new Map();
     this.vehicles=snapshot.vehicles.map(({route,...state})=>({...structuredClone(state),route}));
     this.driving=new DrivingSystem();this.driving.restore(snapshot.driving);
   }

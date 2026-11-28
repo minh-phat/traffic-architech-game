@@ -719,6 +719,7 @@ export class DrivingSystem {
 
   step(sim:Simulation,dt:number){
     this.tick++;this.stoppedPaths.clear();
+    let detourBudget=sim.vehicles.length>120?2:Infinity;
     const vehicles=sim.vehicles.filter(active),grid=new Map<string,Vehicle[]>();
     const cell=(p:Pose)=>`${Math.floor(p.x/12)},${Math.floor(p.z/12)}`;
     const insert=(v:Vehicle)=>{const k=cell(v.pose);const bucket=grid.get(k)??[];bucket.push(v);grid.set(k,bucket);};vehicles.forEach(insert);
@@ -729,7 +730,7 @@ export class DrivingSystem {
       if(sim.vehicles.some(o=>active(o)&&overlaps(v.route.at(0),v.kind,o.pose,o.kind,.4)))continue;
       v.inGarage=false;v.garageYield=undefined;v.pose=v.route.at(0);v.speed=0;v.velocity=0;v.steering=0;vehicles.push(v);insert(v);
     }
-    sim.refreshObservations();
+    sim.refreshObservations(true);
     this.reserveRetreats(vehicles);
     const neighbors=new Map<number,Vehicle[]>(),intents=new Map<number,Intent>(),constraints=new Map<number,Intent>();
     for(const v of vehicles){
@@ -919,7 +920,8 @@ export class DrivingSystem {
         &&this.stoppedPathObstruction(v,o)!==undefined);
       const canDetour=base.state==='driving'&&!intent.line&&!['red-light','stopping','exit-blocked'].includes(intent.state)
         &&stationaryObstruction&&!this.forward.has(v.id)&&!this.release.has(v.id);
-      if(blocked&&canDetour&&(!cached||cached.steering!==undefined||sim.time>=cached.retryAt)){
+      if(blocked&&canDetour&&(cached?.steering!==undefined||detourBudget>0)&&(!cached||cached.steering!==undefined||sim.time>=cached.retryAt)){
+        detourBudget--;
         const detour=prediction.steerAround(v,observed,base.target,base.limit,
           (from,to)=>this.safeMotion(from,to,neighbors.get(v.id)!,sim,base.line),
           cached&&sim.time<cached.retryAt?cached.steering:undefined,
