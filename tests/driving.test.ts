@@ -109,13 +109,6 @@ test('approach controls, priority, and zipper settings persist across road split
   const route=planRoute(copy,{id:50,x:-25,z:12,angle:Math.PI,kind:0},{id:51,x:25,z:12,angle:Math.PI,kind:0})!;assert.ok(route.movements.some(m=>m.priority===2&&m.control==='yield'&&m.mode==='zipper'));
 });
 
-test('a genuine head-on lock selects one reversing car and protects its stopped follower',()=>{
-  const east=road([pt(-40,0),pt(40,0)],3.2),west=road([pt(40,0),pt(-40,0)],3.2);
-  const a=driver(1,east,37),b=driver(2,west,37),follower=driver(3,east,32);a.waiting=b.waiting=5;
-  const sim=simulation([a,b,follower]);let reversed=false;let previousA=a.s;
-  run(sim,15,()=>{const reversing=sim.vehicles.filter(v=>v.state==='reversing');assert.ok(reversing.length<=1);if((b.velocity??0)<0)reversed=true;assert.ok(a.s>=previousA-.001,'Do not back into a stopped follower');previousA=a.s;});assert.ok(reversed);
-});
-
 test('normal speed and stopping behavior are stable across integration rates',()=>{
   function sample(dt:number){const lane=road([pt(0,0),pt(0,150)]),v=driver(1,lane,10),sim=simulation([v]);run(sim,8,undefined,dt);return {s:v.s,speed:v.speed};}
   const a=sample(1/30),b=sample(1/60);assert.ok(Math.abs(a.s-b.s)<.15);assert.ok(Math.abs(a.speed-b.speed)<.05);

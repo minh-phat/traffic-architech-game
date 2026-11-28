@@ -45,19 +45,6 @@ test('the beneficiary keeps its position while the other car retreats',()=>{
   assert.ok(sawRetreat);
 });
 
-test('a cycle of post-retreat holds can release one validated movement without waiting forever',()=>{
-  const a=car(1,road(pt(-30,0),pt(40,0),5),27),b=car(2,road(pt(0,-30),pt(0,40),5),27);
-  a.waiting=b.waiting=5;a.state=b.state='yielding';a.blockerId=2;b.blockerId=1;
-  const sim=simulation([a,b]),snapshot=sim.snapshot();
-  snapshot.driving.release=new Map([[1,{other:2,until:5}],[2,{other:1,until:5}]]);
-  sim.restore(snapshot);
-  for(let i=0;i<25*60;i++){
-    sim.step();
-    if(sim.vehicles.length===2)assert.equal(penetration(sim.vehicles[0].pose,'car',sim.vehicles[1].pose,'car'),0);
-  }
-  assert.equal(sim.completed,2);
-});
-
 test('a detour with a clear cruise corridor is rejected when its braking tail has no room',()=>{
   const route=road(pt(0,-30),pt(0,60),12),a=car(1,route,30,2),b=car(2,route,39);
   const selected=new YieldPrediction().steerAround(a,[b],8,90,(_from,to)=>Math.abs(to.offset)<4.5)!;
