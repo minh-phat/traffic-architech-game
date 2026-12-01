@@ -22,6 +22,7 @@ export function createGameController(canvas: HTMLCanvasElement, container: HTMLE
   const history: string[] = [];
   let dirty = false, disposed = false, animationFrame = 0, toastTimer = 0;
   let last = performance.now(), accumulator = 0, statsClock = 0, uiClock = 0;
+  let fpsStartedAt: number | null = null, fpsFrames = 0;
   let down = { x: 0, y: 0 }, dragged = false;
   const state = store.getSnapshot;
   const patch = store.patch;
@@ -258,6 +259,18 @@ export function createGameController(canvas: HTMLCanvasElement, container: HTMLE
   function onBeforeUnload(event: BeforeUnloadEvent) { if (dirty) { event.preventDefault(); event.returnValue = ''; } }
   function frame(now: number) {
     if (disposed) return;
+    if (document.hidden) {
+      fpsStartedAt = null; fpsFrames = 0;
+    } else if (fpsStartedAt === null) {
+      fpsStartedAt = now; fpsFrames = 0;
+    } else {
+      fpsFrames++;
+      const duration = now - fpsStartedAt;
+      if (duration >= 1000) {
+        patch({ fps: Math.round(fpsFrames * 1000 / duration) });
+        fpsStartedAt = now; fpsFrames = 0;
+      }
+    }
     const elapsed = Math.min((now - last) / 1000, .1); last = now;
     accumulator = Math.min(accumulator + elapsed * state().speed, .4);
     const deadline = performance.now() + 8;

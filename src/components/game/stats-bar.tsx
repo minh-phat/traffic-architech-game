@@ -44,6 +44,12 @@ export function StatsBar({ state, send }: GameProps) {
           </strong>
         </div>
       </div>
+      <div className="stat-item" title="Số khung hình game mỗi giây, lấy trung bình trong một giây">
+        <div>
+          <span>Khung hình</span>
+          <strong id="stat-fps">{state.fps ?? '—'}<small> FPS</small></strong>
+        </div>
+      </div>
       <div className="completed">
         <span className="status-dot">
         </span>

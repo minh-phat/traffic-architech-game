@@ -26,7 +26,7 @@ export const hints: Record<Tool, string> = {
 };
 export type Inspector = { name: string; motion: VehicleMotionState; acceleration: string; details: string; blockage: string; };
 export type GameState = {
-  ready: boolean; error: string | null; tab: 'build' | 'traffic'; tool: Tool;
+  fps: number | null; ready: boolean; error: string | null; tab: 'build' | 'traffic'; tool: Tool;
   helpOpen: boolean; width: number; bridgeHeight: number; roundRadius: number;
   selectedRoad: number | null; roadPriority: number; roadControl: NonNullable<Road['control']>;
   junctionMode: NonNullable<Road['junctionMode']>; selectedVehicleId: number | null; inspector: Inspector | null;
@@ -39,7 +39,7 @@ export type GameState = {
 };
 export function initialGameState(): GameState {
   return {
-    ready: false, error: null, tab: 'build', tool: 'select', helpOpen: false,
+    fps: null, ready: false, error: null, tab: 'build', tool: 'select', helpOpen: false,
     width: 5, bridgeHeight: 6, roundRadius: 12, selectedRoad: null, roadPriority: 0,
     roadControl: 'none', junctionMode: 'priority', selectedVehicleId: null, inspector: null,
     drivingSide: 'right', signalPlan: 'shared', density: 50, types: { bike: true, car: true, truck: true },
