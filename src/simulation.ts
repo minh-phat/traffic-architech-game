@@ -78,9 +78,16 @@ export class World {
     }
   }
   nearest(p:Point) {
-    let best:{road:Road; index:number; t:number; point:Point; distance:number}|null=null;
-    for(const road of this.roads)for(let i=1;i<road.points.length;i++) { const q=project(p,road.points[i-1],road.points[i]); if(!best||q.distance<best.distance) best={...q,road,index:i-1}; }
-    return best;
+    let bestRoad:Road|undefined,bestIndex=0,bestT=0,bestSquared=Infinity;
+    for(const road of this.roads)for(let i=1;i<road.points.length;i++){
+      const a=road.points[i-1],b=road.points[i],dx=b.x-a.x,dz=b.z-a.z;
+      const t=clamp(((p.x-a.x)*dx+(p.z-a.z)*dz)/(dx*dx+dz*dz||1),0,1);
+      const x=p.x-a.x-dx*t,z=p.z-a.z-dz*t,squared=x*x+z*z;
+      if(squared<bestSquared){bestSquared=squared;bestRoad=road;bestIndex=i-1;bestT=t;}
+    }
+    if(!bestRoad)return null;
+    const point=lerp(bestRoad.points[bestIndex],bestRoad.points[bestIndex+1],bestT);
+    return {road:bestRoad,index:bestIndex,t:bestT,point,distance:dist(p,point)};
   }
   snap(p:Point):Point { const q=this.nearest(p); return q&&q.distance<6 ? {...q.point} : pt(Math.round(p.x),Math.round(p.z)); }
   addHouse(p:Point,kind=0) {

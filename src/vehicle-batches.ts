@@ -6,12 +6,18 @@ export class VehicleBatches {
   readonly group=new THREE.Group();
   private batches=new Map<string,THREE.InstancedMesh>();
   private counts=new Map<string,number>();
-  update(vehicles:Iterable<THREE.Group>){
+  update(vehicles:Iterable<THREE.Group>,simplified=false,selectedId:number|null=null){
     this.counts.clear();
     for(const vehicle of vehicles){
       if(!vehicle.visible)continue;
-      vehicle.updateMatrixWorld(true);
+      const bodyOnly=simplified&&vehicle.userData.vehicleId!==selectedId;
+      if(bodyOnly){
+        vehicle.updateWorldMatrix(true,false);
+        const body=vehicle.children[0];
+        body.updateMatrix();body.matrixWorld.multiplyMatrices(vehicle.matrixWorld,body.matrix);
+      }else vehicle.updateMatrixWorld(true);
       vehicle.children.forEach((child,index)=>{
+        if(bodyOnly&&index!==0)return;
         if(!(child instanceof THREE.Mesh)||!child.visible||Array.isArray(child.material))return;
         const material=child.material as THREE.MeshStandardMaterial;
         const key=`${vehicle.userData.kind}:${index}:${material.type}:${material.color?.getHex()}`;

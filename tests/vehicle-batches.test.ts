@@ -18,3 +18,23 @@ test('vehicle instances grow, retain picking IDs, lamp visibility and world tran
   renderer.update(vehicles);assert.equal(batch.count,148);assert.equal(batch.userData.ids[0],2);
   renderer.update([]);assert.equal(batch.count,0);
 });
+
+test('overview batches use body transforms and preserve selected vehicle details',()=>{
+  const batches=new VehicleBatches();
+  const vehicles=Array.from({length:2},(_,id)=>{
+    const group=new THREE.Group();group.userData={kind:'car',vehicleId:id};
+    group.position.set(10+id,2,3);group.rotation.y=Math.PI/2;
+    for(let i=0;i<2;i++){
+      const mesh=new THREE.Mesh(new THREE.BoxGeometry(),new THREE.MeshBasicMaterial());
+      mesh.position.z=i+1;group.add(mesh);
+    }
+    return group;
+  });
+  batches.update(vehicles,true,1);
+  assert.equal(batches.group.children.reduce((sum,batch)=>sum+(batch as THREE.InstancedMesh).count,0),3);
+  const body=batches.group.children[0] as THREE.InstancedMesh;
+  const matrix=new THREE.Matrix4();body.getMatrixAt(0,matrix);
+  assert.equal(matrix.elements[12],11);
+  batches.update(vehicles);
+  assert.equal(batches.group.children.reduce((sum,batch)=>sum+(batch as THREE.InstancedMesh).count,0),4);
+});

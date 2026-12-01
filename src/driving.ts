@@ -729,14 +729,15 @@ export class DrivingSystem {
     this.tick++;this.stoppedPaths.clear();
     let detourBudget=sim.vehicles.length>120?2:Infinity;
     const vehicles=sim.vehicles.filter(active),grid=new Map<string,Vehicle[]>();
+    const activeById=new Map(vehicles.map(v=>[v.id,v]));
     const cell=(p:Pose)=>`${Math.floor(p.x/12)},${Math.floor(p.z/12)}`;
     const insert=(v:Vehicle)=>{const k=cell(v.pose);const bucket=grid.get(k)??[];bucket.push(v);grid.set(k,bucket);};vehicles.forEach(insert);
     // Garage occupants re-enter only once their named arrival and doorway clear.
     for(const v of sim.vehicles.filter(v=>v.inGarage)){
-      const arrival=sim.vehicles.find(o=>o.id===v.garageYield&&active(o));
+      const arrival=activeById.get(v.garageYield!);
       if(arrival&&this.nearFront({...v,pose:v.route.at(0)},arrival,8))continue;
       if(sim.vehicles.some(o=>active(o)&&overlaps(v.route.at(0),v.kind,o.pose,o.kind,.4)))continue;
-      v.inGarage=false;v.garageYield=undefined;v.pose=v.route.at(0);v.speed=0;v.velocity=0;v.steering=0;vehicles.push(v);insert(v);
+      v.inGarage=false;v.garageYield=undefined;v.pose=v.route.at(0);v.speed=0;v.velocity=0;v.steering=0;vehicles.push(v);activeById.set(v.id,v);insert(v);
     }
     sim.refreshObservations(true,new SpatialGrid(12,grid));
     this.reserveRetreats(vehicles);
@@ -748,7 +749,7 @@ export class DrivingSystem {
       for(let dx=-radius;dx<=radius;dx++)for(let dz=-radius;dz<=radius;dz++)near.push(...grid.get(`${x+dx},${z+dz}`)??[]);
       neighbors.set(v.id,near);this.departure(v,sim);
       if(v.garageYield!==undefined){
-        const arrival=vehicles.find(o=>o.id===v.garageYield);
+        const arrival=activeById.get(v.garageYield);
         if(!arrival||v.leftHouse||!this.nearFront(v,arrival,8))v.garageYield=undefined;
       }
       const spec=SPECS[v.kind],movement=v.route.movement(v.s);
@@ -772,11 +773,17 @@ export class DrivingSystem {
       constraints.set(v.id,{...intent});
       const release=this.release.get(v.id);
       if(release){
-        const other=vehicles.find(o=>o.id===release.other);
+        const other=activeById.get(release.other);
         if(!other||this.frontObstruction(v,other,6)===undefined)this.release.delete(v.id);
         else this.stop(intent,v,v.s,'yielding',`Chờ xe #${other.id} thoát điểm kẹt`,other.id);
       }
       intents.set(v.id,intent);
+    }
+    const garageFollowers=new Map<number,Vehicle[]>();
+    for(const vehicle of vehicles){
+      if(vehicle.garageYield===undefined)continue;
+      const followers=garageFollowers.get(vehicle.garageYield)??[];
+      followers.push(vehicle);garageFollowers.set(vehicle.garageYield,followers);
     }
     // All decisions read the same snapshot. Physical commits below are swept
     // against already committed bodies too, independent of iteration ordering.
@@ -892,7 +899,7 @@ export class DrivingSystem {
           this.stop(intent,v,stop,'merging',`Chờ xe phía trước #${merge.other.id} qua điểm nhập dòng`,merge.other.id);
         }
       }
-      const doorway=vehicles.find(o=>active(o)&&o.garageYield===v.id&&this.frontObstruction(v,o)!==undefined);
+      const doorway=garageFollowers.get(v.id)?.find(o=>active(o)&&this.frontObstruction(v,o)!==undefined);
       if(doorway){const gap=this.frontObstruction(v,doorway)!;this.stop(intent,v,v.s+Math.max(0,gap-.5),'yielding','Chờ xe trước mặt lùi vào cửa nhà',doorway.id);}
     }
     // Detect geometric locks separately from normal following or right-of-way.

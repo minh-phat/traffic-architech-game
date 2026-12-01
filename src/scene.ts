@@ -248,11 +248,18 @@ export class CityScene {
     }
     const wire=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(s.width+.16,2.1,s.length+.16)),new THREE.LineBasicMaterial({color:0xecae46}));(wire.material as THREE.Material).userData.transient=true;wire.position.y=1.1;wire.name='collision';wire.visible=this.debug;g.add(wire);g.traverse(o=>{if(o instanceof THREE.Mesh)o.castShadow=true;});g.children.forEach((child,index)=>{if(child instanceof THREE.Mesh||child instanceof THREE.Line){const key=`${v.kind}:${index}`;const shared=this.vehicleGeometry.get(key);if(shared){child.geometry.dispose();child.geometry=shared;}else{child.geometry.userData.sharedVehicle=true;this.vehicleGeometry.set(key,child.geometry);}}});this.carMeshes.set(v.id,g);return g;
   }
-  private syncVehicles(sim:Simulation,alpha=1){
+  private syncVehicles(sim:Simulation,alpha=1,simplified=false){
     const ids=new Set(sim.vehicles.map(v=>v.id));for(const [id,g]of this.carMeshes)if(!ids.has(id)){dispose(g);this.cars.remove(g);this.carMeshes.delete(id);}
     for(const v of sim.vehicles){const g=this.carMeshes.get(v.id)??this.makeVehicle(v);const old=g.userData.pose as Pose|undefined,p=v.pose;
-      g.visible=!v.inGarage;const blend=old?alpha:1;g.position.lerp(new THREE.Vector3(p.x,p.y+.12,p.z),blend);let angle=p.angle-g.rotation.y;angle=Math.atan2(Math.sin(angle),Math.cos(angle));g.rotation.y+=angle*blend;g.userData.pose=p;g.getObjectByName('collision')!.visible=this.debug;
-      g.traverse(child=>{
+      g.visible=!v.inGarage;
+      const blend=old?alpha:1;
+      g.position.x+=(p.x-g.position.x)*blend;
+      g.position.y+=(p.y+.12-g.position.y)*blend;
+      g.position.z+=(p.z-g.position.z)*blend;
+      const angle=p.angle-g.rotation.y;
+      g.rotation.y+=Math.atan2(Math.sin(angle),Math.cos(angle))*blend;
+      g.userData.pose=p;g.getObjectByName('collision')!.visible=this.debug;
+      if(!simplified||v.id===this.selectedVehicleId)g.traverse(child=>{
         if(child.name==='brake')child.visible=!!v.braking;
         if(child.name==='reverse')child.visible=(v.velocity??0)<-.01;
         if(child.name==='indicator-left')child.visible=v.indicator===-1&&Math.floor(sim.time*2.8)%2===0;
@@ -264,9 +271,10 @@ export class CityScene {
     }
   }
   update(sim:Simulation,alpha=1){
-    this.syncVehicles(sim,alpha);
+    const simplified=sim.vehicles.length>500&&this.camera.zoom<2&&!this.debug;
+    this.syncVehicles(sim,alpha,simplified);
     for(const group of this.carMeshes.values()){if(this.debug)this.cars.add(group);else group.removeFromParent();}
-    this.vehicleBatches.update(this.debug?[]:this.carMeshes.values());
+    this.vehicleBatches.update(this.debug?[]:this.carMeshes.values(),simplified,this.selectedVehicleId);
     for(const signal of this.signalMeshes){const light=sim.world.lights[signal.index];if(light){const state=signalState(sim.time,light,signal.vertical,signal.turn);const m=signal.mesh.material as THREE.MeshStandardMaterial;m.color.setHex(state==='green'?0x7cda8a:state==='yellow'?0xffc34b:0xf26352);m.emissive.copy(m.color);}}
     const selected=sim.vehicles.find(v=>v.id===this.selectedVehicleId&&!v.inGarage);
     if(!selected)this.selectedVehicleId=null;

@@ -46,7 +46,8 @@ function forecast(vehicle:Vehicle,model:Model,target?:number,stopDistance=Infini
       next=advanceVehicle(probe,travel,vehicle.targetOffset,STEP,override);
       speed=travel/STEP;
     }
-    distance+=Math.abs(travel);probe={...probe,...next};
+    distance+=Math.abs(travel);
+    probe.pose=next.pose;probe.s=next.s;probe.offset=next.offset;probe.steering=next.steering;
     path.push({pose:next.pose,s:next.s,distance,time:i*STEP,speed,offset:next.offset,steering:next.steering});
   }
   return path;
@@ -56,9 +57,9 @@ function firstContact(own:Path,kind:Vehicle['kind'],other:Path,otherKind:Vehicle
   const a=SPECS[kind],b=SPECS[otherKind],radius=Math.hypot(a.length,a.width)/2+Math.hypot(b.length,b.width)/2+margin*4;
   for(let i=1;i<Math.min(own.length,other.length);i++){
     // Bounding circles around the swept centres reject distant intervals before SAT.
-    const separation=dist(own[i-1].pose,other[i-1].pose);
+    const dx=own[i-1].pose.x-other[i-1].pose.x,dz=own[i-1].pose.z-other[i-1].pose.z;
     const travel=own[i].distance-own[i-1].distance+other[i].distance-other[i-1].distance;
-    if(separation>radius+travel)continue;
+    if(dx*dx+dz*dz>(radius+travel)**2)continue;
     if(movingBodiesOverlap(own[i-1].pose,own[i].pose,kind,other[i-1].pose,other[i].pose,otherKind,margin)){
       return {time:own[i-1].time,distance:own[i-1].distance};
     }
