@@ -1,3 +1,4 @@
+import type { SpatialGrid } from './spatial-grid';
 import { junctionCorners } from './junction-geometry';
 import { type VehicleObservations } from './vehicle-perception';
 import { trafficAwareness } from './traffic-awareness';
@@ -384,14 +385,14 @@ export class Simulation {
   get integrationStep(){return this.vehicles.length>100?1/30:1/60;}
   observationProfiles=defaultObservationProfiles();
   observations=new Map<number,VehicleObservations>();
-  refreshObservations(stagger=false){
-    if(!stagger||this.vehicles.length<=120){this.observations=trafficAwareness(this.vehicles,this.observationProfiles);return;}
+  refreshObservations(stagger=false,grid?:SpatialGrid<Vehicle>){
+    if(!stagger||this.vehicles.length<=120){this.observations=trafficAwareness(this.vehicles,this.observationProfiles,undefined,grid);return;}
     // Two deterministic phases keep every driver refreshed at 30 Hz physics while
     // physical collision sweeps remain at the integration frequency.
     const phase=Math.round(this.time*30)%2,active=new Set(this.vehicles.filter(v=>!v.arrived&&!v.inGarage).map(v=>v.id));
     const due=new Set([...active].filter(id=>id%2===phase||!this.observations.has(id)));
     for(const id of this.observations.keys())if(!active.has(id))this.observations.delete(id);
-    for(const [id,seen] of trafficAwareness(this.vehicles,this.observationProfiles,due))this.observations.set(id,seen);
+    for(const [id,seen] of trafficAwareness(this.vehicles,this.observationProfiles,due,grid))this.observations.set(id,seen);
   }
   vehicles:Vehicle[]=[];time=0;completed=0;nextId=1;target=50;spawnClock=0;paused=false;types:Record<VehicleKind,boolean>={bike:true,car:true,truck:true};
   private driving=new DrivingSystem();

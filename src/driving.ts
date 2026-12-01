@@ -1,3 +1,4 @@
+import { SpatialGrid } from './spatial-grid';
 import { junctionCorners, insideCorner, cornerClearance, type JunctionCorner } from './junction-geometry';
 import { YIELD_BUFFER, YieldPrediction } from './vehicle-yield-prediction';
 import { vehicleMotionState } from './vehicle-motion';
@@ -353,19 +354,26 @@ export class DrivingSystem {
   private chooseLane(v:Vehicle,near:Vehicle[],intent:Intent,sim:Simulation){
     const {bound,preferred,candidates}=this.laneTargets(v);
     const current=v.offset;let best=current,bestScore=-Infinity;
-    for(const offset of candidates){
+    const routeSamples=new Map<number,ReturnType<Vehicle['route']['at']>>();
+    const sample=(distance:number)=>{
+      let pose=routeSamples.get(distance);
+      if(!pose){pose=v.route.at(v.s+distance);routeSamples.set(distance,pose);}
+      return pose;
+    };
+    for(const offset of new Set(candidates)){
       let free=0;
       const lateral=Math.abs(offset-current);
       const changeLength=Math.max(3,lateral*1.2);
       // Check a whole lane-change corridor and the follower's braking demand.
       if(lateral>.15&&near.some(o=>{
         if(o===v||!active(o))return false;
-        const p=v.route.at(v.s,offset),dx=o.pose.x-p.x,dz=o.pose.z-p.z;
+        const base=sample(0),p={...base,x:base.x+Math.cos(base.angle)*offset,z:base.z-Math.sin(base.angle)*offset},dx=o.pose.x-p.x,dz=o.pose.z-p.z;
         const along=dx*Math.sin(p.angle)+dz*Math.cos(p.angle),across=Math.abs(dx*Math.cos(p.angle)-dz*Math.sin(p.angle));
         return Math.cos(o.pose.angle-p.angle)>.75&&along<0&&along>-(SPECS[o.kind].length/2+SPECS[v.kind].length/2+Math.max(2,o.speed*1.2))&&across<(SPECS[o.kind].width+SPECS[v.kind].width)/2+.3;
       }))continue;
       for(let d=.5;d<=18;d+=.8){
-        const t=clamp(d/changeLength,0,1),blend=t*t*(3-2*t),p=v.route.at(v.s+d,current+(offset-current)*blend);
+        const t=clamp(d/changeLength,0,1),blend=t*t*(3-2*t),shift=current+(offset-current)*blend,base=sample(d);
+        const p={...base,x:base.x+Math.cos(base.angle)*shift,z:base.z-Math.sin(base.angle)*shift};
         if(near.some(o=>o!==v&&active(o)&&overlaps(p,v.kind,o.pose,o.kind,.2)))break;free=d;
       }
       const score=free-lateral*.1-Math.abs(offset-preferred)*.7+(Math.abs(offset-v.targetOffset)<.1?(Math.abs(v.targetOffset)>.7?.8:.12):0);
@@ -730,7 +738,7 @@ export class DrivingSystem {
       if(sim.vehicles.some(o=>active(o)&&overlaps(v.route.at(0),v.kind,o.pose,o.kind,.4)))continue;
       v.inGarage=false;v.garageYield=undefined;v.pose=v.route.at(0);v.speed=0;v.velocity=0;v.steering=0;vehicles.push(v);insert(v);
     }
-    sim.refreshObservations(true);
+    sim.refreshObservations(true,new SpatialGrid(12,grid));
     this.reserveRetreats(vehicles);
     const neighbors=new Map<number,Vehicle[]>(),intents=new Map<number,Intent>(),constraints=new Map<number,Intent>();
     for(const v of vehicles){
@@ -889,7 +897,8 @@ export class DrivingSystem {
     }
     // Detect geometric locks separately from normal following or right-of-way.
     for(const v of vehicles){const intent=intents.get(v.id)!,near=neighbors.get(v.id)!;
-      const touching=near.find(o=>o!==v&&active(o)&&overlaps(v.route.at(v.s+.3,v.offset),v.kind,o.pose,o.kind,.12));
+      const ahead=v.route.at(v.s+.3,v.offset);
+      const touching=near.find(o=>o!==v&&active(o)&&overlaps(ahead,v.kind,o.pose,o.kind,.12));
       if(touching&&!intent.legal){intent.state='blocked';intent.other=touching.id;intent.reason=`Không đủ khoảng trống trước xe #${touching.id}`;}
       // Mutual nose-to-nose stops are physical locks, even if both previously yielded.
       if(touching&&intent.state==='yielding'&&intents.get(touching.id)?.other===v.id&&Math.cos(v.pose.angle-touching.pose.angle)<.8){intent.state='blocked';intent.legal=false;}
@@ -915,9 +924,10 @@ export class DrivingSystem {
       const observed=[...ids].flatMap(id=>{const other=byId.get(id);return other?[other]:[];});
       let plan=prediction.plan(v,observed,intent.target,intent.limit,this.forward.get(v.id)?.steering);
       const cached=this.avoidance.get(v.id);
-      const blocked=!!plan||intent.state==='blocked'||intent.state==='following'&&observed.some(o=>this.stoppedPathObstruction(v,o)!==undefined);
+
       const stationaryObstruction=observed.some(o=>Math.abs(o.velocity??o.speed)<.3
         &&this.stoppedPathObstruction(v,o)!==undefined);
+      const blocked=!!plan||intent.state==='blocked'||intent.state==='following'&&stationaryObstruction;
       const canDetour=base.state==='driving'&&!intent.line&&!['red-light','stopping','exit-blocked'].includes(intent.state)
         &&stationaryObstruction&&!this.forward.has(v.id)&&!this.release.has(v.id);
       if(blocked&&canDetour&&(cached?.steering!==undefined||detourBudget>0)&&(!cached||cached.steering!==undefined||sim.time>=cached.retryAt)){

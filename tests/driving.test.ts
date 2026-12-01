@@ -247,3 +247,23 @@ test('a departure approaches a clear merge instead of stopping at the door for d
   // Allow the additional stop for an occupied corridor before both trips clear.
   run(sim,20);assert.equal(sim.completed,2);
 });
+
+test('a motorcycle passes a moving truck through a wide shared lane and follows in a narrow one',()=>{
+  for(const width of [3.2,6]){
+    const lane=road([pt(0,0),pt(0,400)],width);
+    const bike=driver(1,lane,20,'bike',5),truck=driver(2,lane,35,'truck',3);
+    truck.driverFactor=.5;
+    // Hold the truck's lateral course while the motorcycle chooses its own gap.
+    truck.decision=99;
+    const sim=simulation([bike,truck]);
+    let sideBySide=false;
+    run(sim,12,()=>{if(Math.abs(bike.s-truck.s)<3)sideBySide=true;});
+    if(width===6){
+      assert.ok(sideBySide,'share the road width during the pass');
+      assert.ok(bike.s>truck.s+SPECS.truck.length,'complete the pass');
+    }else{
+      assert.equal(sideBySide,false);
+      assert.ok(bike.s<truck.s,'follow when there is no lateral clearance');
+    }
+  }
+});

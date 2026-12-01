@@ -1,7 +1,6 @@
 /** Broad phase only: callers still perform exact distance/body checks. */
 export class SpatialGrid<T> {
-  private cells=new Map<string,T[]>();
-  constructor(private size=12){}
+  constructor(private size=12, private cells=new Map<string,T[]>()){}
   insert(item:T,x:number,z:number){
     const key=`${Math.floor(x/this.size)},${Math.floor(z/this.size)}`;
     const bucket=this.cells.get(key);

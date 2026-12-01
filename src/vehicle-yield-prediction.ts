@@ -87,22 +87,22 @@ export class YieldPrediction {
         ...Array.from({length:8},(_,i)=>current+(-spec.maxSteer-current)*(i+1)/8)]
       : [onlySteering];
     let best:{steering:number;target:number;targetOffset:number;score:number}|undefined;
+    const bound=Math.max(0,(vehicle.route.at(vehicle.s).width-spec.width)/2-.28);
+    const halfBody=Math.max(spec.width,...observed.filter(o=>!o.arrived&&!o.inGarage).map(o=>SPECS[o.kind].width))/2;
+    // Include a full braking tail: a detour must end somewhere it can stop.
+    // Look beyond the nearest stationary blocker, including its tail.
+    // A long truck can occupy more than the old three-second preview.
+    const blockers=observed.filter(o=>o.id!==vehicle.id&&!o.arrived&&!o.inGarage&&Math.abs(o.velocity??o.speed)<.3)
+      .map(o=>({o,along:(o.pose.x-vehicle.pose.x)*Math.sin(vehicle.pose.angle)+(o.pose.z-vehicle.pose.z)*Math.cos(vehicle.pose.angle)}))
+      .filter(({along})=>along>0&&along<12);
+    const clearance=blockers.length?Math.min(...blockers.map(({o,along})=>along+(spec.length+SPECS[o.kind].length)/2+YIELD_BUFFER)):0;
     for(const steering of new Set(candidates)){
       if(onlySteering===undefined&&Math.abs(steering-current)<.015&&Math.abs(current)<spec.maxSteer-.015)continue;
       if(Math.abs(steering)<.015||Math.abs(steering)>spec.maxSteer+1e-8)continue;
       const curveSpeed=Math.sqrt(spec.lateralAccel*spec.wheelbase/Math.max(.001,Math.abs(Math.tan(steering))));
       const speed=Math.min(target,2.5,curveSpeed);
       if(speed<.15)continue;
-      const bound=Math.max(0,(vehicle.route.at(vehicle.s).width-spec.width)/2-.28);
-      const halfBody=Math.max(spec.width,...observed.filter(o=>!o.arrived&&!o.inGarage).map(o=>SPECS[o.kind].width))/2;
       const targetOffset=offset??Math.sign(steering)*Math.min(bound,spec.width/2+halfBody+YIELD_BUFFER+.7);
-      // Include a full braking tail: a detour must end somewhere it can stop.
-      // Look beyond the nearest stationary blocker, including its tail.
-      // A long truck can occupy more than the old three-second preview.
-      const blockers=observed.filter(o=>o.id!==vehicle.id&&!o.arrived&&!o.inGarage&&Math.abs(o.velocity??o.speed)<.3)
-        .map(o=>({o,along:(o.pose.x-vehicle.pose.x)*Math.sin(vehicle.pose.angle)+(o.pose.z-vehicle.pose.z)*Math.cos(vehicle.pose.angle)}))
-        .filter(({along})=>along>0&&along<12);
-      const clearance=blockers.length?Math.min(...blockers.map(({o,along})=>along+(spec.length+SPECS[o.kind].length)/2+YIELD_BUFFER)):0;
       const driveTime=Math.max(HORIZON,Math.min(6,clearance/Math.max(.5,speed)+speed/spec.accel));
       const horizon=driveTime+Math.ceil(speed/spec.brake/STEP)*STEP+.2;
       const path=forecast({...vehicle,targetOffset},'route',speed,Infinity,limit,steering,duration,horizon,driveTime,spec.brake);

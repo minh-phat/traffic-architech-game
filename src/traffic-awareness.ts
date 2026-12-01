@@ -37,13 +37,11 @@ function intersects(a:Corridor,b:Corridor){
 /** Data-only awareness: no scene synchronization, mesh sampling or raycasting.
  * Nearby bodies cover overtaking/reverse manoeuvres; future route corridors
  * cover bends and crossing approaches, even when hidden by scenery. */
-export function trafficAwareness(vehicles:Vehicle[],profiles:ObservationProfiles,observers?:ReadonlySet<number>):Map<number,VehicleObservations>{
-  const active=vehicles.filter(v=>!v.arrived&&!v.inGarage),grid=new SpatialGrid<Vehicle>();
+export function trafficAwareness(vehicles:Vehicle[],profiles:ObservationProfiles,observers?:ReadonlySet<number>,sharedGrid?:SpatialGrid<Vehicle>):Map<number,VehicleObservations>{
+  const active=vehicles.filter(v=>!v.arrived&&!v.inGarage),grid=sharedGrid??new SpatialGrid<Vehicle>();
   const corridors=new Map<number,Corridor>(),result=new Map<number,VehicleObservations>();
-  for(const v of active){
-    grid.insert(v,v.pose.x,v.pose.z);
-
-  }
+  if(!sharedGrid)for(const v of active)grid.insert(v,v.pose.x,v.pose.z);
+  const crossings=new Map<string,boolean>();
   const getCorridor=(v:Vehicle)=>{let value=corridors.get(v.id);if(!value){value=corridor(v,Math.max(profiles[v.kind].front.range,Math.abs(v.velocity??v.speed)*3+SPECS[v.kind].length));corridors.set(v.id,value);}return value;};
   const samples=new Map<number,ReturnType<typeof vehicleObservationSamples>>();
   for(const v of active){
@@ -56,7 +54,13 @@ export function trafficAwareness(vehicles:Vehicle[],profiles:ObservationProfiles
       const body=SPECS[other.kind],reach=Math.hypot(body.length/2,body.width/2,2.5);
       if(Math.hypot(dx,other.pose.y-eye.y,dz)>Math.max(profile.front.range,profile.rear.range)+reach)continue;
       const local=Math.abs(v.pose.y-other.pose.y)<=2.5&&distance<=(SPECS[v.kind].length+body.length)/2+4;
-      const crossing=intersects(own,getCorridor(other));
+      let crossing=false;
+      if(!local){
+        const key=v.id<other.id?`${v.id}:${other.id}`:`${other.id}:${v.id}`;
+        const cached=crossings.get(key);
+        crossing=cached??intersects(own,getCorridor(other));
+        if(cached===undefined)crossings.set(key,crossing);
+      }
       if(Math.abs(v.pose.y-other.pose.y)>2.5&&!crossing)continue;
       const relevant=local||crossing;
       // Adjacent traffic must remain available to the steering search: a clear
