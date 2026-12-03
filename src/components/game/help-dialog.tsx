@@ -27,12 +27,12 @@ export function HelpDialog({ state, send }: GameProps) {
         <div>
           <b>02</b>
           <span>
-            <strong>Thổi sự sống vào khu phố</strong>Đặt nhà cạnh đường, cách mép ít nhất 4 m. Xe xuất phát từ nhà và tìm đường đến một nhà khác. Đặt vòng xoay tại giao lộ hoặc đèn tín hiệu để điều tiết.</span>
+            <strong>Thổi sự sống vào khu phố</strong>Đặt nhà cạnh đường, cách mép ít nhất 4 m. Đặt vòng xoay tại giao lộ hoặc đèn tín hiệu để điều tiết.</span>
         </div>
         <div>
           <b>03</b>
           <span>
-            <strong>Tìm nhịp chảy của riêng bạn</strong>Chỉnh bề rộng mỗi chiều từ 3–10 m, thêm nhánh đường và quan sát. Chọn Khám phá rồi bấm một đường để đổi bề rộng. Tab Giao thông cho phép đổi loại xe và mật độ.</span>
+            <strong>Tìm nhịp chảy của riêng bạn</strong>Chỉnh bề rộng mỗi chiều từ 3–10 m, thêm nhánh đường và quan sát. Chọn Khám phá rồi bấm một đường để đổi bề rộng. Tab Giao thông cho phép chọn loại xe và đặt mục tiêu đến 10.000 xe. Xe xuất phát từ nhà, có điểm đến và chờ khi đường chật.</span>
         </div>
       </div>
       <div className="help-keys">

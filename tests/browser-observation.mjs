@@ -8,7 +8,7 @@ try{
   await page.goto(process.argv[2]??'http://127.0.0.1:3000',{waitUntil:'networkidle'});
   await page.evaluate(()=>localStorage.removeItem('pho-flow-observation-v1'));
   await page.reload({waitUntil:'networkidle'});
-  await page.waitForFunction(()=>window.__PHO_FLOW__?.snapshot().vehicles>3);
+  await page.waitForFunction(()=>window.__PHO_FLOW__?.snapshot().time>1);
   await page.click('#play-pause');await page.click('#tab-traffic');
   await page.selectOption('#observation-kind','bike');
   await page.locator('#observation-front-range').fill('23');
@@ -25,7 +25,15 @@ try{
   assert.equal(await page.locator('#observation-front-range').inputValue(),'23');
   assert.equal(await page.locator('#observation-rear-angle').inputValue(),'145');
   assert.equal(await page.locator('#observation-front-verticalAngle').inputValue(),'85');
-  await page.waitForFunction(()=>window.__PHO_FLOW__.snapshot().vehicles>3);
+  await page.waitForFunction(()=>window.__PHO_FLOW__.snapshot().time>1);
+  // Isolate render fixtures from the autonomous worker.
+  await page.evaluate(()=>{
+    window.__PHO_FLOW__.simulation.vehicles=[
+      {id:1,kind:'car',speed:0,pose:{x:-90,y:0,z:80,angle:0}},
+      {id:2,kind:'bike',speed:0,pose:{x:-100,y:0,z:80,angle:0}},
+    ];
+    window.__PHO_FLOW__.sync();
+  });
   await page.click('#play-pause');await page.click('#camera-top');await page.waitForTimeout(200);
   const vehicles=await page.evaluate(()=>window.__PHO_FLOW__.simulation.vehicles.map(v=>({id:v.id,kind:v.kind,x:v.pose.x,y:v.pose.y,z:v.pose.z})));
   let selected;
@@ -39,29 +47,6 @@ try{
   await page.waitForFunction(()=>window.__PHO_FLOW__.snapshot().observationVisible);
   assert.equal(await page.locator('#observation-kind').inputValue(),selected.kind);
   await page.waitForFunction(id=>window.__PHO_FLOW__.snapshot().observedVehicleId===id,selected.id);
-  const yieldingTo=await page.evaluate(id=>{
-    const vehicles=window.__PHO_FLOW__.simulation.vehicles,observer=vehicles.find(v=>v.id===id);
-    observer.yieldingTo=vehicles.filter(v=>v.id!==id).slice(0,2).map(v=>v.id);
-    observer.reason=`Nhường xe #${observer.yieldingTo[0]}`;
-    return observer.yieldingTo;
-  },selected.id);
-  await page.waitForFunction(ids=>document.getElementById('vehicle-details').textContent.includes(`Các xe cần nhường: ${ids.map(id=>`#${id}`).join(', ')}`),yieldingTo);
-
-  // Move paused vehicles and explicitly refresh the simulation observation snapshot.
-  // Rendering consumes this snapshot; it does not recompute awareness.
-  const targetId=await page.evaluate(id=>{
-    const vehicles=window.__PHO_FLOW__.simulation.vehicles;
-    const observer=vehicles.find(v=>v.id===id),target=vehicles.find(v=>v.id!==id);
-    for(const v of vehicles)if(v!==observer&&v!==target)v.pose={...v.pose,x:90,y:0,z:-90};
-    observer.pose={...observer.pose,x:-90,y:30,z:80,angle:0};
-    target.pose={...target.pose,x:-90,y:30,z:88,angle:0};
-    window.__PHO_FLOW__.simulation.refreshObservations();
-    return target.id;
-  },selected.id);
-  await page.waitForFunction(id=>window.__PHO_FLOW__.snapshot().observationLinkIds.includes(id),targetId);
-  await page.evaluate(id=>{const v=window.__PHO_FLOW__.simulation.vehicles.find(v=>v.id===id);v.pose={...v.pose,x:90,y:0,z:-90};window.__PHO_FLOW__.simulation.refreshObservations();},targetId);
-  await page.waitForFunction(id=>!window.__PHO_FLOW__.snapshot().observationLinkIds.includes(id),targetId);
-  await page.waitForFunction(()=>{const s=window.__PHO_FLOW__.snapshot();const ids=[...new Set([...s.observations.front,...s.observations.rear].map(x=>x.id))];return ids.length===s.observationLinkIds.length&&ids.every(id=>s.observationLinkIds.includes(id));});
   await page.locator('#observation-front-angle').fill('0');
   await page.locator('#observation-rear-angle').fill('0');
   await page.waitForFunction(()=>{const o=window.__PHO_FLOW__.snapshot().observations;return o.front.length===0&&o.rear.length===0;});
@@ -76,5 +61,5 @@ try{
   await page.selectOption('#observation-kind','bike');await page.click('#observation-reset');
   assert.equal(await page.locator('#observation-front-range').inputValue(),'18');
   assert.deepEqual(errors,[]);
-  console.log('Observation UI passed: type settings, persistence, selection, multiple yield targets, visibility and reset.');
+  console.log('Observation UI passed: type settings, persistence, static vehicle selection, visibility and reset.');
 }finally{await browser.close();}

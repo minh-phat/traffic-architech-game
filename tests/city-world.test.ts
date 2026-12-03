@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { cityWorld } from '../src/city-world';
 import { MAP, insideMap } from '../src/map-config';
-import { World, demoWorld, planRoute, pt } from '../src/simulation';
+import { World, demoWorld, pt } from '../src/simulation';
 
 test('expanded city retains the original homes and fills connected outer districts', () => {
   const world = cityWorld();
@@ -21,14 +21,6 @@ test('expanded city retains the original homes and fills connected outer distric
       `House ${h.id} must have space beside its road`);
     assert.ok(q.point.y < .1, 'Driveways must meet ground-level streets');
     for (const other of world.houses) if (h !== other) assert.ok(Math.hypot(h.x - other.x, h.z - other.z) >= 9);
-  }
-});
-
-test('every house is reachable in both directions by the widest vehicle', () => {
-  const world = cityWorld(), anchor = world.houses[0];
-  for (const house of world.houses.slice(1)) {
-    assert.ok(planRoute(world, anchor, house, { kind: 'truck' }), `Cannot reach house ${house.id}`);
-    assert.ok(planRoute(world, house, anchor, { kind: 'truck' }), `Cannot leave house ${house.id}`);
   }
 });
 

@@ -20,9 +20,7 @@ export function prepareObservationContext(context:ObservationContext){
 /** Eye height and road pitch are shared by the display and detection. */
 export function vehicleObservationPose(vehicle:Vehicle):ObservationPose {
   const eyeHeight=vehicle.kind==='bike'?1.8:vehicle.kind==='truck'?2:1.4;
-  const before=vehicle.route?.at(Math.max(0,vehicle.s-.8)),after=vehicle.route?.at(Math.min(vehicle.route.total,vehicle.s+.8));
-  const pitch=before&&after?Math.atan2(after.y-before.y,Math.hypot(after.x-before.x,after.z-before.z)||1):0;
-  return {...vehicle.pose,y:vehicle.pose.y+eyeHeight,pitch};
+  return {...vehicle.pose,y:vehicle.pose.y+eyeHeight,pitch:0};
 }
 
 /** Points inside the rendered vehicle body, including the ends and sides. */

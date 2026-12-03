@@ -75,6 +75,16 @@ export function BuildPanel({ state, send }: GameProps) {
             <option value="zipper">Nhập dòng luân phiên</option>
             <option value="all-way-stop">Dừng rồi đi theo lượt</option>
           </select>
+          <label htmlFor="road-speed">Giới hạn tốc độ</label>
+          <select id="road-speed" value={state.roadSpeed} onChange={event=>send({type:'roadSpeed',value:Number(event.currentTarget.value)})}>
+            <option value="0">Theo loại xe</option><option value="5.56">20 km/h</option><option value="8.33">30 km/h</option><option value="11.11">40 km/h</option><option value="13.89">50 km/h</option>
+          </select>
+          <label><input id="road-no-passing" type="checkbox" checked={state.roadNoPassing} onChange={event=>send({type:'roadNoPassing',value:event.currentTarget.checked})}/> Cấm vượt</label>
+          <label><input id="road-ban-trucks" type="checkbox" checked={state.roadBanTrucks} onChange={event=>send({type:'roadBanTrucks',value:event.currentTarget.checked})}/> Cấm xe tải</label>
+          <label htmlFor="road-turns">Hướng được phép ở cuối đường</label>
+          <select id="road-turns" value={state.roadTurns} onChange={event=>send({type:'roadTurns',value:event.currentTarget.value as GameState['roadTurns']})}>
+            <option value="all">Mọi hướng</option><option value="straight">Chỉ đi thẳng</option><option value="left">Chỉ rẽ trái</option><option value="right">Chỉ rẽ phải</option>
+          </select>
           <button id="apply-width" className="wide-button" onClick={() => send({ type: 'applyRoad' })}>Áp dụng cho đoạn đường đã chọn</button>
         </div>
       </section>

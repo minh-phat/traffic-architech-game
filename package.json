@@ -8,6 +8,8 @@
     "build": "next build",
     "preview": "next start --hostname 127.0.0.1",
     "test": "tsx --test tests/*.test.ts",
+    "benchmark:junctions": "node --import tsx scripts/benchmark-junctions.ts",
+    "benchmark:traffic": "node --import tsx scripts/benchmark-traffic.ts",
     "start": "next start --hostname 127.0.0.1",
     "typecheck": "tsc --noEmit",
     "test:browser": "node tests/browser-smoke.mjs && node tests/browser-observation.mjs && node tests/browser-react-ui.mjs"

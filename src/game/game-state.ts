@@ -15,7 +15,7 @@ export const tools = [
 export type Tool = typeof tools[number]['id'];
 export const vehicleNames: Record<VehicleKind, string> = { bike: 'Xe máy', car: 'Xe con', truck: 'Xe tải' };
 export const hints: Record<Tool, string> = {
-  select: 'Bấm một xe để xem riêng hướng đi, hoặc bấm đường để chỉnh bề rộng. Kéo chuột trái để xoay góc nhìn. Giữ Shift khi kéo để di chuyển.',
+  select: 'Bấm đường để chỉnh bề rộng. Kéo chuột trái để xoay góc nhìn. Giữ Shift khi kéo để di chuyển.',
   road: 'Bấm điểm đầu và điểm cuối. Đường tự nối vào đoạn đường gần nhất.',
   curve: 'Bấm điểm đầu, điểm cuối, rồi đặt điểm uốn để tạo đường cong.',
   bridge: 'Bấm hai đầu cầu. Nhịp cầu nâng lên, hai đầu nối với đường ở mặt đất.',
@@ -29,10 +29,10 @@ export type GameState = {
   fps: number | null; ready: boolean; error: string | null; tab: 'build' | 'traffic'; tool: Tool;
   helpOpen: boolean; width: number; bridgeHeight: number; roundRadius: number;
   selectedRoad: number | null; roadPriority: number; roadControl: NonNullable<Road['control']>;
-  junctionMode: NonNullable<Road['junctionMode']>; selectedVehicleId: number | null; inspector: Inspector | null;
+  junctionMode: NonNullable<Road['junctionMode']>; roadSpeed:number; roadNoPassing:boolean; roadBanTrucks:boolean; roadTurns:'all'|'straight'|'left'|'right'; selectedVehicleId: number | null; inspector: Inspector | null;
   drivingSide: DrivingSide; signalPlan: 'shared' | 'protected'; density: number;
   types: Record<VehicleKind, boolean>; observationKind: VehicleKind; observationProfiles: ObservationProfiles;
-  showObservation: boolean; showDirections: boolean; debug: boolean; rotateCamera: boolean; night: boolean;
+  showObservation: boolean; debug: boolean; rotateCamera: boolean; night: boolean;
   paused: boolean; speed: number; banner: string; toast: string; saveStatus: string;
   timeline: { start: number; end: number; time: number; };
   stats: { vehicles: number; roads: number; houses: number; flow: number; completed: number; clock: string; };
@@ -41,10 +41,10 @@ export function initialGameState(): GameState {
   return {
     fps: null, ready: false, error: null, tab: 'build', tool: 'select', helpOpen: false,
     width: 5, bridgeHeight: 6, roundRadius: 12, selectedRoad: null, roadPriority: 0,
-    roadControl: 'none', junctionMode: 'priority', selectedVehicleId: null, inspector: null,
+    roadControl: 'none', junctionMode: 'priority', roadSpeed:0, roadNoPassing:false,roadBanTrucks:false,roadTurns:'all', selectedVehicleId: null, inspector: null,
     drivingSide: 'right', signalPlan: 'shared', density: 50, types: { bike: true, car: true, truck: true },
     observationKind: 'bike', observationProfiles: defaultObservationProfiles(), showObservation: true,
-    showDirections: false, debug: false, rotateCamera: true, night: false, paused: false, speed: 1,
+    debug: false, rotateCamera: true, night: false, paused: false, speed: 1,
     banner: '', toast: '', saveStatus: 'Tự do xây dựng. Tự do khám phá.',
     timeline: { start: 0, end: 0, time: 0 },
     stats: { vehicles: 0, roads: 0, houses: 0, flow: 100, completed: 0, clock: '08:00' },
@@ -72,15 +72,17 @@ export type GameAction =
   | { type: 'tool'; value: Tool; }
   | { type: 'tab'; value: GameState['tab']; }
   | { type: 'help'; value: boolean; }
-  | { type: 'width' | 'bridgeHeight' | 'roundRadius' | 'density' | 'speed' | 'timeline' | 'roadPriority'; value: number; }
+  | { type: 'width' | 'bridgeHeight' | 'roundRadius' | 'density' | 'speed' | 'timeline' | 'roadPriority' | 'roadSpeed'; value: number; }
   | { type: 'roadControl'; value: GameState['roadControl']; }
+  | { type:'roadNoPassing'|'roadBanTrucks'; value:boolean; }
+  | { type:'roadTurns'; value:GameState['roadTurns']; }
   | { type: 'junctionMode'; value: GameState['junctionMode']; }
   | { type: 'drivingSide'; value: DrivingSide; }
   | { type: 'signalPlan'; value: GameState['signalPlan']; }
   | { type: 'observationKind'; value: VehicleKind; }
   | { type: 'observation'; side: 'front' | 'rear'; field: keyof ObservationSector; value: number; }
   | { type: 'vehicleKind'; kind: VehicleKind; value: boolean; }
-  | { type: 'showObservation' | 'showDirections' | 'debug'; value: boolean; }
+  | { type: 'showObservation' | 'debug'; value: boolean; }
   | { type: 'camera'; value: CameraAction; }
   | { type: 'pause' | 'rewind' | 'latest' | 'night' | 'save' | 'load' | 'undo' | 'cancel' | 'applyRoad' | 'clearVehicle' | 'resetObservation'; }
   | { type: 'pointerDown' | 'pointerMove' | 'pointerUp'; x: number; y: number; button: number; buttons: number; pointerType: string; };

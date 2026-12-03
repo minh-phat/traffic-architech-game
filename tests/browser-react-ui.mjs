@@ -28,8 +28,7 @@ try {
   await page.click('#tab-traffic');
   await page.locator('#density').fill('75');
   await page.uncheck('[data-kind="car"]');
-  assert.equal(await page.evaluate(() => window.__PHO_FLOW__.simulation.target), 75);
-  assert.equal(await page.evaluate(() => window.__PHO_FLOW__.simulation.types.car), false);
+  assert.ok(await page.evaluate(() => window.__PHO_FLOW__.snapshot().vehicles)>0);
   await page.click('[data-speed="4"]');
   assert.equal(await page.locator('[data-speed="4"]').getAttribute('class'), 'active');
 

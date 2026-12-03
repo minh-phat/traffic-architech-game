@@ -1,11 +1,11 @@
+import { TrafficRuntime } from './traffic-runtime';
+import { TRAFFIC_LABELS } from '../traffic-network';
 import { cityWorld } from '../city-world';
 import { insideMap } from '../map-config';
 import { CityScene } from '../scene';
 import { Timeline } from '../timeline';
 import { Simulation, pt, curve, dist, sampled, protectedSignalPhases, type Point } from '../simulation';
 import { readObservationProfiles, defaultObservationProfiles } from '../vehicle-observation';
-import { blockerBearing, selectedBlocker } from '../vehicle-blockage';
-import { STATE_LABELS } from '../driving';
 import { vehicleMotionState } from '../vehicle-motion';
 import { hints, tools, vehicleNames, type GameAction, type GameStore, type Inspector, type Tool } from './game-state';
 
@@ -18,10 +18,11 @@ export function createGameController(canvas: HTMLCanvasElement, container: HTMLE
   const sim = new Simulation(world);
   const timeline = new Timeline(sim);
   const scene = new CityScene(canvas, container);
+  const runtime = new TrafficRuntime(sim, () => timeline.record());
   let anchors: Point[] = [], hover: Point | null = null;
   const history: string[] = [];
   let dirty = false, disposed = false, animationFrame = 0, toastTimer = 0;
-  let last = performance.now(), accumulator = 0, statsClock = 0, uiClock = 0;
+  let last = performance.now(), statsClock = 0, uiClock = 0;
   let fpsStartedAt: number | null = null, fpsFrames = 0;
   let down = { x: 0, y: 0 }, dragged = false;
   const state = store.getSnapshot;
@@ -39,22 +40,13 @@ export function createGameController(canvas: HTMLCanvasElement, container: HTMLE
   function inspector(): Inspector | null {
     const vehicle = sim.vehicles.find(v => v.id === scene.selectedVehicleId);
     if (!vehicle) return null;
-    const blocker = selectedBlocker(vehicle, sim.vehicles);
-    let blockage = '';
-    if (blocker) {
-      const bearing = blockerBearing(vehicle, blocker);
-      blockage = `Xe #${blocker.id} ở ${bearing.direction} · lệch ${bearing.degrees}° so với đầu xe · cách tâm ${bearing.distance.toFixed(1)} m. Khung đỏ và đường nối chỉ xe đang khiến xe này chờ; đây không phải điểm va chạm chính xác.`;
-    } else if (vehicle.state === 'blocked') {
-      blockage = 'Chưa xác định được xe gây cản. Xe có thể thiếu khoảng trống cho thân xe hoặc cung rẽ.';
-    }
     const acceleration = Number((vehicle.acceleration ?? 0).toFixed(2));
-    const yielding = vehicle.yieldingTo?.map(id => `#${id}`).join(', ') ?? '';
     return {
       name: `${vehicleNames[vehicle.kind]} #${vehicle.id}`,
       motion: vehicleMotionState(vehicle),
       acceleration: `Gia tốc: ${acceleration > 0 ? '+' : ''}${acceleration.toFixed(2)} m/s²`,
-      details: `${Math.round(Math.abs(vehicle.velocity ?? vehicle.speed) * 3.6)} km/h · Còn ${Math.ceil(Math.max(0, vehicle.route.total - vehicle.s))} m · ${STATE_LABELS[vehicle.state ?? 'driving']} — ${vehicle.reason ?? 'Đường thông thoáng'}${(vehicle.yieldingTo?.length ?? 0) > 1 && !vehicle.reason?.includes(yielding) ? ` · Các xe cần nhường: ${yielding}` : ''}`,
-      blockage,
+      details: `${Math.round(vehicle.speed*3.6)} km/h · ${TRAFFIC_LABELS[vehicle.state??'driving']} · Nhà #${vehicle.trip?.from??'—'} → #${vehicle.trip?.to??'—'} · Còn ${Math.ceil(Math.max(0,(vehicle.trip?.distance??0)-(vehicle.travelled??0)))} m`,
+      blockage: vehicle.blockerId?`Đang giữ khoảng cách với xe #${vehicle.blockerId}`:'',
     };
   }
   function publish(includeStats = false) {
@@ -77,10 +69,9 @@ export function createGameController(canvas: HTMLCanvasElement, container: HTMLE
   }
   function selectVehicle(id: number) {
     scene.selectedVehicleId = id;
-    scene.showDirections = false;
     scene.preview([], state().width);
     const vehicle = sim.vehicles.find(v => v.id === id);
-    patch({ selectedRoad: null, showDirections: false, observationKind: vehicle?.kind ?? state().observationKind });
+    patch({ selectedRoad: null, observationKind: vehicle?.kind ?? state().observationKind });
     publish();
   }
   function checkpoint() {
@@ -105,7 +96,7 @@ export function createGameController(canvas: HTMLCanvasElement, container: HTMLE
   }
   function changed(message: string) {
     clearVehicle();
-    sim.reset(); timeline.reset(); scene.rebuild(world);
+    sim.world=world; sim.reset(); timeline.reset(); runtime.restore(); scene.rebuild(world);
     dirty = true; anchors = [];
     patch({ drivingSide: world.drivingSide, signalPlan: world.lights.some(l => l.phases) ? 'protected' : 'shared', saveStatus: 'Có thay đổi chưa lưu' });
     scene.preview([], state().width);
@@ -138,7 +129,7 @@ export function createGameController(canvas: HTMLCanvasElement, container: HTMLE
     if (tool === 'select') {
       const q = world.nearest(p);
       if (q && q.distance < q.road.width + 2) {
-        patch({ selectedRoad: q.road.id, width: q.road.width, roadPriority: q.road.priority ?? 0, roadControl: q.road.control ?? 'none', junctionMode: q.road.junctionMode ?? 'priority' });
+        patch({ selectedRoad: q.road.id, width: q.road.width, roadPriority: q.road.priority ?? 0, roadControl: q.road.control ?? 'none', junctionMode: q.road.junctionMode ?? 'priority', roadSpeed:q.road.speedLimit??0,roadNoPassing:!!q.road.noPassing,roadBanTrucks:!!q.road.bannedKinds?.includes('truck'),roadTurns:q.road.allowedTurns?.length===1?q.road.allowedTurns[0]:'all' });
         scene.preview(q.road.points, q.road.oneWay ? q.road.width / 2 : q.road.width);
         toast(`Đã chọn đường ${q.road.oneWay ? 'một chiều' : 'hai chiều'} · ${q.road.width} m mỗi chiều`);
       }
@@ -159,14 +150,12 @@ export function createGameController(canvas: HTMLCanvasElement, container: HTMLE
     if (tool === 'delete') { const h = world.houses.find(h => Math.hypot(h.x - p.x, h.z - p.z) < 5), light = world.lights.find(l => Math.hypot(l.x - p.x, l.z - p.z) < 3), q = world.nearest(p); if (!h && !light && (!q || q.distance > q.road.width + 1)) { toast('Bấm vào công trình cần tháo dỡ.'); return; } checkpoint(); if (h) world.houses = world.houses.filter(v => v !== h); else if (light) world.lights = world.lights.filter(v => v !== light); else if (q) world.roads = world.roads.filter(r => r !== q.road); changed('Đã tháo dỡ. Ctrl+Z để hoàn tác.'); }
   }
   function seek(time: number) {
-    timeline.seek(time); accumulator = 0;
+    timeline.seek(time); runtime.restore();
     patch({ density: sim.target, types: { ...sim.types } });
     scene.update(sim, 1); publish(true);
   }
   function saveObservation() {
-    sim.observationProfiles = state().observationProfiles;
     scene.observationGuide.profiles = state().observationProfiles;
-    sim.refreshObservations();
     try { localStorage.setItem(observationStorageKey, JSON.stringify(state().observationProfiles)); } catch { /* Keep settings for this session. */ }
   }
   function send(action: GameAction) {
@@ -178,11 +167,11 @@ export function createGameController(canvas: HTMLCanvasElement, container: HTMLE
       case 'tool': setTool(action.value); break;
       case 'width': case 'bridgeHeight': case 'roundRadius':
         patch({ [action.type]: action.value }); if (hover && current.tool !== 'select') preview(hover); break;
-      case 'roadPriority': case 'roadControl': case 'junctionMode': patch({ [action.type]: action.value }); break;
+      case 'roadPriority': case 'roadControl': case 'junctionMode': case 'roadSpeed': case 'roadNoPassing': case 'roadBanTrucks': case 'roadTurns': patch({ [action.type]: action.value }); break;
       case 'applyRoad': {
         const road = world.roads.find(r => r.id === current.selectedRoad);
         if (!road) break;
-        checkpoint(); Object.assign(road, { width: current.width, priority: current.roadPriority, control: current.roadControl, junctionMode: current.junctionMode });
+        checkpoint(); Object.assign(road, { width: current.width, priority: current.roadPriority, control: current.roadControl, junctionMode: current.junctionMode, speedLimit:current.roadSpeed>0?current.roadSpeed:undefined, noPassing:current.roadNoPassing, bannedKinds:current.roadBanTrucks?['truck']:[], allowedTurns:current.roadTurns==='all'?undefined:[current.roadTurns] });
         changed('Đã cập nhật bề rộng và quyền ưu tiên của đường.'); patch({ selectedRoad: null }); break;
       }
       case 'undo': undo(); break;
@@ -196,7 +185,6 @@ export function createGameController(canvas: HTMLCanvasElement, container: HTMLE
       case 'density': sim.target = action.value; patch({ density: action.value }); break;
       case 'vehicleKind': sim.types[action.kind] = action.value; patch({ types: { ...sim.types } }); break;
       case 'debug': scene.debug = action.value; patch({ debug: action.value }); break;
-      case 'showDirections': clearVehicle(); scene.showDirections = action.value; patch({ showDirections: action.value }); break;
       case 'showObservation': scene.observationGuide.enabled = action.value; patch({ showObservation: action.value }); break;
       case 'observationKind': patch({ observationKind: action.value }); break;
       case 'observation': {
@@ -272,37 +260,40 @@ export function createGameController(canvas: HTMLCanvasElement, container: HTMLE
       }
     }
     const elapsed = Math.min((now - last) / 1000, .1); last = now;
-    accumulator = Math.min(accumulator + elapsed * state().speed, .4);
-    const deadline = performance.now() + 8;
-    let steps = 0;
-    while (accumulator >= sim.integrationStep && steps < 24) {
-      const step=sim.integrationStep;
-      sim.step(step); timeline.record(); accumulator -= step; steps++;
-      if (performance.now() >= deadline) break;
-    }
+    runtime.advance(elapsed*state().speed);
     scene.update(sim, sim.paused?1:1-Math.exp(-elapsed*30));
     uiClock += elapsed; statsClock += elapsed;
     if (uiClock >= .1) { publish(statsClock >= .5); uiClock = 0; if (statsClock >= .5) statsClock = 0; }
     animationFrame = requestAnimationFrame(frame);
   }
   const debug = {
-    snapshot: () => ({ vehicles: sim.vehicles.length, roads: world.roads.length, houses: world.houses.length, completed: sim.completed, time: sim.time, paused: sim.paused, drivingSide: world.drivingSide, selectedVehicleId: scene.selectedVehicleId, observationVisible: scene.observationGuide.group.visible, observedVehicleId: scene.observedVehicleId, observations: scene.observations, observationLinkIds: scene.observationLinks.ids, directionVehicleIds: scene.directions.group.visible ? scene.directions.group.children.map(g => Number(g.name.replace('vehicle-direction-', ''))) : [] }),
+    snapshot: () => ({ vehicles: sim.vehicles.length, roads: world.roads.length, houses: world.houses.length, completed: sim.completed, time: sim.time, paused: sim.paused, drivingSide: world.drivingSide, selectedVehicleId: scene.selectedVehicleId, observationVisible: scene.observationGuide.group.visible, observedVehicleId: scene.observedVehicleId, observations: scene.observations, observationLinkIds: scene.observationLinks.ids }),
     project: (x: number, z: number, y = 0) => scene.project({ x, y, z }),
     get world() { return world; }, get simulation() { return sim; },
+    sync: () => runtime.restore(),
+    loadTrafficBenchmark: async (count=10000, mode:'roads'|'junctions'='roads') => {
+      const {createTrafficLoad,createJunctionLoad}=await import('../traffic-load');const load=mode==='junctions'?createJunctionLoad(count):createTrafficLoad(Math.min(10000,count));
+      sim.world=load.world;sim.engine=load.engine;sim.vehicles=load.vehicles;sim.time=0;sim.target=0;sim.paused=false;
+      timeline.reset();runtime.restore();
+      const cx=mode==='junctions'?1320:750,cz=mode==='junctions'?1045:750,span=mode==='junctions'?1500:900;
+      scene.controls.target.set(cx,0,cz);scene.camera.position.set(cx,span*2.5,cz+.1);scene.camera.far=8000;
+      scene.camera.left=-span*1.5;scene.camera.right=span*1.5;scene.camera.top=span;scene.camera.bottom=-span;scene.camera.zoom=1;scene.camera.updateProjectionMatrix();scene.controls.update();
+    },
+    performance: () => ({...sim.engine.metrics, runtime: runtime.status, drawCalls: scene.renderer.info.render.calls, triangles: scene.renderer.info.render.triangles,adoptionMs:runtime.adoptionMs}),
   };
   const debugWindow = window as unknown as { __PHO_FLOW__?: typeof debug; };
   function dispose() {
     disposed = true;
     cancelAnimationFrame(animationFrame); window.clearTimeout(toastTimer);
     if (debugWindow.__PHO_FLOW__ === debug) delete debugWindow.__PHO_FLOW__;
-    scene.dispose();
+    runtime.dispose();scene.dispose();
   }
   try {
     scene.rebuild(world); scene.setCameraInteraction(state().rotateCamera, state().tool === 'select');
     let profiles;
     try { profiles = readObservationProfiles(JSON.parse(localStorage.getItem(observationStorageKey) ?? 'null')); } catch { profiles = defaultObservationProfiles(); }
     patch({ observationProfiles: profiles, ready: true, error: null });
-    sim.observationProfiles = profiles; scene.observationGuide.profiles = profiles;
+    scene.observationGuide.profiles = profiles;
     debugWindow.__PHO_FLOW__ = debug;
     publish(true); animationFrame = requestAnimationFrame(frame);
   } catch (error) { dispose(); throw error; }
