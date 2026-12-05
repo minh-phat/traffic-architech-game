@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { VehicleInterpolation } from './vehicle-interpolation';
 import { SPECS, type Vehicle, type VehicleKind } from './simulation';
 
 /** Direct SoA-like instance writes: no per-vehicle Object3D, traversal, materials
@@ -11,7 +12,7 @@ export class FleetRenderer {
   private color=new THREE.Color();
   private poses=new Map<number,{x:number;y:number;z:number;angle:number;stamp:number}>();
   private stamp=0;
-  update(vehicles:Vehicle[],alpha:number,selected:number|null){
+  update(vehicles:Vehicle[],alpha:number,selected:number|null,interpolation?:VehicleInterpolation){
     if(vehicles.length>this.capacity)this.resize(Math.max(128,2**Math.ceil(Math.log2(vehicles.length))));
     const stamp=++this.stamp;
     for(const b of this.batches.values())b.count=0;
@@ -23,6 +24,7 @@ export class FleetRenderer {
         p.x+=(v.pose.x-p.x)*alpha;p.y+=(v.pose.y-p.y)*alpha;p.z+=(v.pose.z-p.z)*alpha;
         const delta=v.pose.angle-p.angle;p.angle+=Math.atan2(Math.sin(delta),Math.cos(delta))*alpha;p.stamp=stamp;
       }
+      if(interpolation)Object.assign(p,interpolation.get(v));
       if(v.id===selected)continue;
       const spec=SPECS[v.kind],i=b.count++,sin=Math.sin(p.angle),cos=Math.cos(p.angle);
       const height=v.kind==='bike'?.65:v.kind==='truck'?1.6:.7;

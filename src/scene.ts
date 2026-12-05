@@ -2,6 +2,7 @@ import { junctionCorners, trimPolyline, type JunctionCorner } from './junction-g
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { VehicleInterpolation } from './vehicle-interpolation';
 import { FleetRenderer } from './fleet-renderer';
 import { StaticRaycastIndex } from './static-raycast-index';
 import { MAP } from './map-config';
@@ -44,6 +45,7 @@ function roadMarkings(points:Point[]){
 export class CityScene {
   private vehicleGeometry=new Map<string,THREE.BufferGeometry>();
   private fleet=new FleetRenderer();
+  private vehicleInterpolation=new VehicleInterpolation();
   private liveVehicles:Vehicle[]=[];
   renderer:THREE.WebGLRenderer;scene=new THREE.Scene();camera=new THREE.OrthographicCamera();controls:OrbitControls;
   city=new THREE.Group();cars=new THREE.Group();ghost=new THREE.Group();carMeshes=new Map<number,THREE.Group>();signalMeshes:{mesh:THREE.Mesh;index:number;vertical:boolean;turn?:'straight'|'left'|'right'}[]=[];
@@ -152,6 +154,7 @@ export class CityScene {
   top(){this.camera.position.set(this.controls.target.x,6000,this.controls.target.z+.1);this.controls.update();}
   setNight(value:boolean){this.night=value;this.renderer.setClearColor(value?0x172a32:0xe8ece4);this.ambient.intensity=value?.65:2.3;this.sun.intensity=value?.8:3.5;this.sun.color.setHex(value?0x9fbfff:0xffeed6);}
   rebuild(world:World){
+    this.vehicleInterpolation.reset();
     this.selectedVehicleId=null;this.selectionRing.visible=false;
     this.cityRaycast?.dispose();this.cityRaycast=null;
     dispose(this.city);this.signalMeshes=[];
@@ -300,7 +303,7 @@ export class CityScene {
     this.liveVehicles=sim.vehicles;
     const selected=sim.vehicles.find(v=>v.id===this.selectedVehicleId);
     for(const [id,g] of this.carMeshes)if(id!==selected?.id){dispose(g);g.removeFromParent();this.carMeshes.delete(id);}
-    for(const v of selected?[selected]:[]){const g=this.carMeshes.get(v.id)??this.makeVehicle(v);const old=g.userData.pose as Pose|undefined,p=v.pose;
+    for(const v of selected?[selected]:[]){const g=this.carMeshes.get(v.id)??this.makeVehicle(v);const old=g.userData.pose as Pose|undefined,p=this.vehicleInterpolation.get(v);
       g.visible=!v.inGarage;
       const blend=old?alpha:1;
       g.position.x+=(p.x-g.position.x)*blend;
@@ -320,17 +323,19 @@ export class CityScene {
   }
   update(sim:Simulation,alpha=1){
     const simplified=true;
-    this.syncVehicles(sim,alpha,simplified);
+    this.vehicleInterpolation.update(sim.vehicles,sim.time,sim.paused||alpha===1);
+    this.syncVehicles(sim,1,simplified);
     for(const group of this.carMeshes.values())this.cars.add(group);
-    this.fleet.update(sim.vehicles,alpha,this.selectedVehicleId);
+    this.fleet.update(sim.vehicles,1,this.selectedVehicleId,this.vehicleInterpolation);
     for(const signal of this.signalMeshes){const light=sim.world.lights[signal.index];if(light){const state=signalState(sim.time,light,signal.vertical,signal.turn);const m=signal.mesh.material as THREE.MeshStandardMaterial;m.color.setHex(state==='green'?0x7cda8a:state==='yellow'?0xffc34b:0xf26352);m.emissive.copy(m.color);}}
     const selected=sim.vehicles.find(v=>v.id===this.selectedVehicleId&&!v.inGarage);
     if(!selected)this.selectedVehicleId=null;
     this.selectionRing.visible=!!selected;
     if(selected){
       const spec=SPECS[selected.kind];
-      this.selectionRing.position.set(selected.pose.x,selected.pose.y+.2,selected.pose.z);
-      this.selectionRing.rotation.y=selected.pose.angle;
+      const pose=this.vehicleInterpolation.get(selected);
+      this.selectionRing.position.set(pose.x,pose.y+.2,pose.z);
+      this.selectionRing.rotation.y=pose.angle;
       this.selectionRing.scale.set(spec.width/2+.65,1,spec.length/2+.65);
     }
     if(selected){
