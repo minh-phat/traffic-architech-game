@@ -27,6 +27,7 @@ export function createGameController(canvas: HTMLCanvasElement, container: HTMLE
   let down = { x: 0, y: 0 }, dragged = false;
   const state = store.getSnapshot;
   const patch = store.patch;
+  let mapStats: { roads: number; houses: number } | null = null;
 
   function toast(message: string) {
     window.clearTimeout(toastTimer);
@@ -50,6 +51,12 @@ export function createGameController(canvas: HTMLCanvasElement, container: HTMLE
     };
   }
   function publish(includeStats = false) {
+    // Construction changes these totals; moving vehicles do not. Avoid scanning
+    // every house against the regional road network twice per second.
+    if (includeStats && !mapStats) mapStats = {
+      roads: Math.round(world.roads.reduce((total, road) => total + road.points.slice(1).reduce((sum, p, i) => sum + dist(p, road.points[i]), 0), 0)),
+      houses: world.houses.filter(h => { const q = world.nearest(pt(h.x, h.z)); return q && q.distance < 26; }).length,
+    };
     const selected = inspector();
     const minutes = Math.floor(sim.time / 3) + 480;
     patch({
@@ -58,8 +65,8 @@ export function createGameController(canvas: HTMLCanvasElement, container: HTMLE
       ...(includeStats ? {
         stats: {
           vehicles: sim.vehicles.length,
-          roads: Math.round(world.roads.reduce((total, road) => total + road.points.slice(1).reduce((sum, p, i) => sum + dist(p, road.points[i]), 0), 0)),
-          houses: world.houses.filter(h => { const q = world.nearest(pt(h.x, h.z)); return q && q.distance < 26; }).length,
+          roads: mapStats!.roads,
+          houses: mapStats!.houses,
           flow: sim.vehicles.length ? Math.round(sim.vehicles.filter(v => v.speed > .5).length / sim.vehicles.length * 100) : 100,
           completed: sim.completed,
           clock: `${String(Math.floor(minutes / 60) % 24).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`,
@@ -95,6 +102,7 @@ export function createGameController(canvas: HTMLCanvasElement, container: HTMLE
     updateBanner();
   }
   function changed(message: string) {
+    mapStats = null;
     clearVehicle();
     sim.world=world; sim.reset(); timeline.reset(); runtime.restore(); scene.rebuild(world);
     dirty = true; anchors = [];
@@ -207,6 +215,7 @@ export function createGameController(canvas: HTMLCanvasElement, container: HTMLE
           case 'up': scene.orbit(0, -Math.PI / 12); break;
           case 'down': scene.orbit(0, Math.PI / 12); break;
           case 'home': scene.home(); break;
+          case 'region': scene.region(); break;
           case 'top': scene.top(); break;
           case 'in': scene.zoom(1.2); break;
           case 'out': scene.zoom(1 / 1.2); break;

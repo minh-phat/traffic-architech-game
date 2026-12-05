@@ -2,6 +2,21 @@
 
 Web game sandbox giao thông 3D, viết bằng Next.js App Router, React, TypeScript và Three.js.
 
+Bản đồ mặc định rộng **4.000 × 3.000 m (12 km²)**, gấp **40 lần diện tích**
+bản 600 × 500 m. Giữ khu phố cũ ở trung tâm, nối thêm các khu ngoại vi với
+386 đoạn đường và 1.096 nhà. Nút **Xem toàn bản đồ** trên thanh camera mở góc
+nhìn toàn vùng; nút đặt lại góc nhìn đưa về trung tâm.
+
+Hình học tĩnh được gộp theo ô 240 m, màu kiến trúc được giữ trong vertex colors,
+và Three.js bỏ qua các ô ngoài khung hình. Bóng đổ cập nhật theo vùng camera;
+thống kê đường/nhà chỉ tính lại khi sửa bản đồ. Mô phỏng tiếp tục chạy trong
+Web Worker, số xe điều chỉnh độc lập với diện tích.
+
+Khi chọn xe, các tia kiểm tra tầm nhìn dùng chỉ mục không gian trên hình học
+gốc của từng vật thể. Chúng không dò trực tiếp trên các mesh lớn đã gộp để vẽ;
+đất/sông trải toàn bản đồ vì thế không kéo hàng nghìn chi tiết xa vào mỗi tia.
+Chỉ mục cũng dùng cho chọn xe và được dựng lại khi sửa hoặc mở bản đồ.
+
 ## Chạy trên máy
 
 ```sh
@@ -170,7 +185,20 @@ npm run benchmark:junctions
 npm run test:browser
 node tests/browser-performance.mjs
 node tests/browser-performance.mjs http://127.0.0.1:3000 junctions
+node tests/browser-region.mjs
+node tests/browser-selection-performance.mjs http://127.0.0.1:3000 selection-after --check
 ```
+
+Benchmark bản đồ thực lưu tại `test-results/region-benchmark.json`, kèm ảnh
+trung tâm/toàn vùng/kéo camera. Chrome headless, 1440 × 960, 35–50 xe: khoảng
+60 FPS, p95 khung hình 16,7–16,8 ms trong mỗi lượt đo 5 giây. Kết quả này
+không đại diện cho mọi thiết bị hoặc mật độ hàng nghìn xe.
+
+Benchmark chọn xe giữ cố định hai xe và tạm dừng mô phỏng để tách riêng chi phí
+hiển thị/tầm nhìn. Cùng Chrome 1440 × 960, lỗi cũ giảm từ khoảng 60 xuống 2 FPS
+khi chọn xe; sau sửa đạt khoảng 60 FPS cả khi chọn xe với tầm nhìn 50 m.
+Script kiểm tra FPS khi chọn giữ ít nhất 85% mức trước khi chọn, và lưu JSON
+trong `test-results/`.
 
 Benchmark CPU chạy 1.000/2.000/5.000/10.000 xe trên 100 hành lang một chiều dài
 1.500 m, trộn ba loại xe trên mỗi tuyến. Đây là mạng thử 150 km, không có giao

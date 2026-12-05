@@ -3,10 +3,11 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FleetRenderer } from './fleet-renderer';
+import { StaticRaycastIndex } from './static-raycast-index';
 import { MAP } from './map-config';
 import { VehicleObservationGuide } from './vehicle-observation-guide';
 import { VehicleObservationLinks } from './vehicle-observation-links';
-import { observeVehicles, vehicleObservationPose, type VehicleObservations } from './vehicle-perception';
+import { observeVehicles, type VehicleObservations } from './vehicle-perception';
 import { World, Simulation, SPECS, type Point, type Vehicle, type Road, type Pose, signalState, pt, dist } from './simulation';
 
 const materials=new Map<string,THREE.MeshStandardMaterial>();
@@ -21,6 +22,25 @@ function ribbon(points:Point[],width:number,color:number,height=.06){
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));g.setIndex(indices);g.computeVertexNormals();const mesh=new THREE.Mesh(g,mat(color));mesh.receiveShadow=true;return mesh;
 }
 function offsetPath(points:Point[],offset:number){return points.map((p,i)=>{const a=points[Math.max(0,i-1)],b=points[Math.min(points.length-1,i+1)],l=dist(a,b)||1;return {...p,x:p.x+(b.z-a.z)/l*offset,z:p.z-(b.x-a.x)/l*offset};});}
+/** Metre-based markings also work on sparsely sampled, straight regional roads.
+ * One geometry per road keeps thousands of dashes out of the scene graph. */
+function roadMarkings(points:Point[]){
+  const vertices:number[]=[],indices:number[]=[];let traveled=0;
+  for(let i=1;i<points.length;i++){
+    const a=points[i-1],b=points[i],length=dist(a,b);if(length<.0001)continue;
+    const nx=(b.z-a.z)/length*.065,nz=-(b.x-a.x)/length*.065;
+    for(let start=Math.floor(traveled/6)*6;start<traveled+length;start+=6){
+      const lo=Math.max(traveled,start),hi=Math.min(traveled+length,start+3);if(hi<=lo)continue;
+      const first=(lo-traveled)/length,last=(hi-traveled)/length,index=vertices.length/3;
+      for(const t of [first,last])for(const side of [1,-1])vertices.push(a.x+(b.x-a.x)*t+nx*side,a.y+(b.y-a.y)*t+.09,a.z+(b.z-a.z)*t+nz*side);
+      indices.push(index,index+1,index+2,index+1,index+3,index+2);
+    }
+    traveled+=length;
+  }
+  const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));geometry.setIndex(indices);geometry.computeVertexNormals();
+  const material=mat(0xead9a4);material.side=THREE.DoubleSide;
+  const mesh=new THREE.Mesh(geometry,material);mesh.receiveShadow=true;return mesh;
+}
 export class CityScene {
   private vehicleGeometry=new Map<string,THREE.BufferGeometry>();
   private fleet=new FleetRenderer();
@@ -34,19 +54,20 @@ export class CityScene {
   observedVehicleId:number|null=null;
   observations:VehicleObservations={front:[],rear:[]};
   private observationAt=0;
-  private observationObstacles:{object:THREE.Object3D;bounds:THREE.Box3}[]=[];
+  private cityRaycast:StaticRaycastIndex|null=null;
   selectionRing=new THREE.Mesh(new THREE.RingGeometry(.84,1,40).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color:0xffd45c,side:THREE.DoubleSide,toneMapped:false,depthWrite:false}));
   private resizeObserver: ResizeObserver;
   constructor(public canvas:HTMLCanvasElement,public container:HTMLElement){
     this.renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false});this.renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));this.renderer.shadowMap.enabled=true;this.renderer.shadowMap.autoUpdate=false;this.renderer.shadowMap.type=THREE.PCFSoftShadowMap;this.renderer.setClearColor(0xe8ece4);this.renderer.outputColorSpace=THREE.SRGBColorSpace;this.renderer.toneMapping=THREE.ACESFilmicToneMapping;this.renderer.toneMappingExposure=1.22;
-    this.camera.position.set(390,465,450);this.camera.near=.1;this.camera.far=2000;
-    this.controls=new OrbitControls(this.camera,canvas);this.controls.target.set(0,0,3);this.controls.enableDamping=true;this.controls.dampingFactor=.08;this.controls.maxPolarAngle=Math.PI/2.2;this.controls.minPolarAngle=.001;this.controls.minZoom=.45;this.controls.maxZoom=30;this.controls.mouseButtons={LEFT:THREE.MOUSE.PAN,MIDDLE:THREE.MOUSE.PAN,RIGHT:THREE.MOUSE.ROTATE};this.controls.update();
+    this.camera.position.set(3120,3720,3600);this.camera.near=.1;this.camera.far=16000;
+    this.controls=new OrbitControls(this.camera,canvas);this.controls.target.set(0,0,MAP.centerZ);this.controls.enableDamping=true;this.controls.dampingFactor=.08;this.controls.maxPolarAngle=Math.PI/2.2;this.controls.minPolarAngle=.001;this.controls.minZoom=.1;this.controls.maxZoom=30;this.controls.mouseButtons={LEFT:THREE.MOUSE.PAN,MIDDLE:THREE.MOUSE.PAN,RIGHT:THREE.MOUSE.ROTATE};this.controls.update();
     this.ambient=new THREE.HemisphereLight(0xeaf5ff,0x7e8a69,2.3);this.scene.add(this.ambient);
-    this.sun=new THREE.DirectionalLight(0xffeed6,3.5);this.sun.position.set(-225,390,195);this.sun.castShadow=true;this.sun.shadow.mapSize.set(2048,2048);Object.assign(this.sun.shadow.camera,{left:-440,right:440,top:440,bottom:-440,near:1,far:1000});this.sun.shadow.bias=-.0005;this.sun.shadow.normalBias=.25;this.scene.add(this.sun);
+    this.sun=new THREE.DirectionalLight(0xffeed6,3.5);this.sun.position.set(-225,390,195);this.sun.castShadow=true;this.sun.shadow.mapSize.set(2048,2048);Object.assign(this.sun.shadow.camera,{left:-440,right:440,top:440,bottom:-440,near:1,far:1000});this.sun.shadow.bias=-.0005;this.sun.shadow.normalBias=.25;this.scene.add(this.sun,this.sun.target);
     this.selectionRing.visible=false;this.selectionRing.renderOrder=5;
     this.scene.add(this.city,this.cars,this.ghost,this.observationGuide.group,this.observationLinks.group,this.selectionRing);this.cars.add(this.fleet.group);this.resize();this.resizeObserver=new ResizeObserver(()=>this.resize());this.resizeObserver.observe(container);
   }
   dispose(){
+    this.cityRaycast?.dispose();this.cityRaycast=null;
     this.resizeObserver.disconnect();
     this.controls.dispose();
     const geometries=new Set<THREE.BufferGeometry>();
@@ -69,7 +90,7 @@ export class CityScene {
     this.fleet.dispose();
     this.renderer.dispose();
   }
-  resize(){const {width,height}=this.container.getBoundingClientRect();this.renderer.setSize(width,height,false);const aspect=width/height,span=Math.max(MAP.depth*.6,MAP.width/(2*aspect)*1.15);this.camera.left=-span*aspect;this.camera.right=span*aspect;this.camera.top=span;this.camera.bottom=-span;this.camera.updateProjectionMatrix();}
+  resize(){const {width,height}=this.container.getBoundingClientRect();if(!width||!height)return;this.renderer.setSize(width,height,false);const aspect=width/height,span=Math.max(MAP.initialSpan,MAP.initialSpan/aspect*1.15);this.camera.left=-span*aspect;this.camera.right=span*aspect;this.camera.top=span;this.camera.bottom=-span;this.camera.updateProjectionMatrix();}
   pick(clientX:number,clientY:number){const rect=this.canvas.getBoundingClientRect();this.pointer.set((clientX-rect.left)/rect.width*2-1,-(clientY-rect.top)/rect.height*2+1);this.ray.setFromCamera(this.pointer,this.camera);const p=new THREE.Vector3();return this.ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0,1,0),0),p)?pt(p.x,p.z):null;}
   pickVehicle(clientX:number,clientY:number,tolerance=8):number|null {
     const rect=this.canvas.getBoundingClientRect();
@@ -79,7 +100,7 @@ export class CityScene {
     const hits=this.ray.intersectObject(this.cars,true).filter(hit=>hit.object instanceof THREE.Mesh);
     const first=hits[0];
     if(first){
-      const obstruction=this.ray.intersectObject(this.city,true)[0];
+      const obstruction=this.cityRaycast?this.ray.intersectObject(this.cityRaycast.root,false)[0]:undefined;
       if(!obstruction||first.distance<obstruction.distance){
         if(first.instanceId!==undefined)return first.object.userData.ids?.[first.instanceId]??null;
         let group:THREE.Object3D=first.object;
@@ -96,13 +117,25 @@ export class CityScene {
     }).filter(c=>c.distance<=tolerance&&c.projected.z>=-1&&c.projected.z<=1).sort((a,b)=>a.distance-b.distance);
     for(const candidate of candidates){
       this.ray.setFromCamera(new THREE.Vector2(candidate.projected.x,candidate.projected.y),this.camera);
-      const obstruction=this.ray.intersectObject(this.city,true)[0];
+      const obstruction=this.cityRaycast?this.ray.intersectObject(this.cityRaycast.root,false)[0]:undefined;
       if(!obstruction||obstruction.distance>=this.ray.ray.origin.distanceTo(candidate.center)-.3)return candidate.id;
     }
     return null;
   }
-  home(){this.camera.position.set(390,465,450);this.controls.target.set(0,0,MAP.centerZ);this.camera.zoom=1;this.camera.updateProjectionMatrix();this.controls.update();}
+  home(){this.camera.position.set(3120,3720,3600);this.controls.target.set(0,0,MAP.centerZ);this.camera.zoom=1;this.camera.updateProjectionMatrix();this.controls.update();}
   zoom(factor:number){this.camera.zoom=THREE.MathUtils.clamp(this.camera.zoom*factor,this.controls.minZoom,this.controls.maxZoom);this.camera.updateProjectionMatrix();}
+  region(){
+    this.home();
+    // Fit the ground rectangle after projection into the oblique camera view.
+    this.camera.updateMatrixWorld(true);
+    let extentX=0,extentY=0;
+    for(const x of [-MAP.width/2,MAP.width/2])for(const z of [-MAP.depth/2,MAP.depth/2]){
+      const p=new THREE.Vector3(x,0,MAP.centerZ+z).project(this.camera);
+      extentX=Math.max(extentX,Math.abs(p.x));extentY=Math.max(extentY,Math.abs(p.y));
+    }
+    this.camera.zoom=THREE.MathUtils.clamp(.9/Math.max(extentX,extentY),this.controls.minZoom,this.controls.maxZoom);
+    this.camera.updateProjectionMatrix();
+  }
   setCameraInteraction(rotate:boolean,exploring:boolean){
     this.controls.mouseButtons.LEFT=exploring?(rotate?THREE.MOUSE.ROTATE:THREE.MOUSE.PAN):null;
     this.controls.touches.ONE=exploring?(rotate?THREE.TOUCH.ROTATE:THREE.TOUCH.PAN):null;
@@ -116,10 +149,11 @@ export class CityScene {
     this.camera.position.copy(this.controls.target).add(offset.setFromSpherical(spherical));
     this.controls.update();
   }
-  top(){this.camera.position.set(this.controls.target.x,650,this.controls.target.z+.1);this.controls.update();}
+  top(){this.camera.position.set(this.controls.target.x,6000,this.controls.target.z+.1);this.controls.update();}
   setNight(value:boolean){this.night=value;this.renderer.setClearColor(value?0x172a32:0xe8ece4);this.ambient.intensity=value?.65:2.3;this.sun.intensity=value?.8:3.5;this.sun.color.setHex(value?0x9fbfff:0xffeed6);}
   rebuild(world:World){
     this.selectedVehicleId=null;this.selectionRing.visible=false;
+    this.cityRaycast?.dispose();this.cityRaycast=null;
     dispose(this.city);this.signalMeshes=[];
     const ground=box(MAP.width,.8,MAP.depth,0xc3d3b7,0,-.6,MAP.centerZ);this.city.add(ground);
     const grid=new THREE.GridHelper(MAP.width,MAP.width/5,0xb8c9ac,0xb8c9ac);grid.position.set(0,-.17,MAP.centerZ);grid.scale.z=MAP.depth/MAP.width;(grid.material as THREE.Material).transparent=true;(grid.material as THREE.Material).opacity=.35;this.city.add(grid);
@@ -144,8 +178,10 @@ export class CityScene {
       const q=world.nearest(pt(h.x,h.z));if(q)this.city.add(ribbon([pt(h.x,h.z),q.point],6.4,0xb5b6a6,.025));
     }
     let seed=42;const random=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;};
-    for(let i=0;i<1200;i++){
-      const p=pt((random()-.5)*(MAP.width-25),MAP.centerZ+(random()-.5)*(MAP.depth-25)),r=1.2+random()*1.2,q=world.nearest(p);
+    for(let i=0;i<7000;i++){
+      // Retain the lush original centre, with larger groves across the region.
+      const core=i<1200,w=core?600:MAP.width,d=core?500:MAP.depth;
+      const p=pt((random()-.5)*(w-25),MAP.centerZ+(random()-.5)*(d-25)),r=1.2+random()*(core?1.2:3),q=world.nearest(p);
       if(Math.abs(p.x-MAP.riverX)<MAP.riverBankWidth/2+4||q&&q.distance<q.road.width*(q.road.oneWay?.5:1)+4||world.houses.some(h=>Math.hypot(h.x-p.x,h.z-p.z)<7))continue;
       this.tree(p.x,p.z,r,random()>.5?0x7f9f6a:0x93ad77);
     }
@@ -167,25 +203,40 @@ export class CityScene {
     });
     this.batchStaticMeshes();this.renderer.shadowMap.needsUpdate=true;
     this.city.updateMatrixWorld(true);
-    this.observationObstacles=this.city.children.filter(o=>o instanceof THREE.Mesh||o instanceof THREE.Group)
-      .map(object=>({object,bounds:new THREE.Box3().setFromObject(object)}));
   }
   /** Batch by material and spatial tile, retaining local raycast/culling bounds. */
   private batchStaticMeshes(){
     this.city.updateMatrixWorld(true);
+    const occluders:THREE.Mesh[]=[];
+    this.city.traverse(o=>{if(o instanceof THREE.Mesh)occluders.push(o);});
+    // Keep exact small source meshes for CPU queries. Their world matrices are
+    // frozen before batching; they are never added back to the rendered scene.
+    this.cityRaycast=new StaticRaycastIndex(occluders);
     const buckets=new Map<string,{material:THREE.Material;cast:boolean;receive:boolean;geometries:THREE.BufferGeometry[]}>();
+    // Bake palette colours into vertices so a tile needs one material per surface
+    // type, rather than one draw call for every roof/window/foliage colour.
+    const paletteMaterials=new Map<string,THREE.MeshStandardMaterial>();
     const meshes:THREE.Mesh[]=[];
     this.city.traverse(o=>{if(o instanceof THREE.Mesh&&!Array.isArray(o.material)&&!o.material.userData.transient)meshes.push(o);});
     for(const mesh of meshes){
       const geometry=mesh.geometry.clone().applyMatrix4(mesh.matrixWorld);
       geometry.computeBoundingBox();
       const center=geometry.boundingBox!.getCenter(new THREE.Vector3());
-      const material=mesh.material as THREE.Material;
-      const key=`${material.uuid}:${mesh.castShadow}:${mesh.receiveShadow}:${Math.floor(center.x/60)}:${Math.floor(center.z/60)}:${Object.keys(geometry.attributes).sort().join(',')}`;
+      let material=mesh.material as THREE.Material;
+      if(material instanceof THREE.MeshStandardMaterial&&!geometry.hasAttribute('color')){
+        const source=material,colors=new Float32Array(geometry.getAttribute('position').count*3);
+        for(let i=0;i<colors.length;i+=3){colors[i]=source.color.r;colors[i+1]=source.color.g;colors[i+2]=source.color.b;}
+        geometry.setAttribute('color',new THREE.BufferAttribute(colors,3));
+        const paletteKey=`${source.roughness}:${source.side}`;
+        let shared=paletteMaterials.get(paletteKey);
+        if(!shared){shared=source.clone();shared.color.setHex(0xffffff);shared.vertexColors=true;shared.userData.transient=true;paletteMaterials.set(paletteKey,shared);}
+        material=shared;
+      }
+      const key=`${material.uuid}:${mesh.castShadow}:${mesh.receiveShadow}:${Math.floor(center.x/MAP.tileSize)}:${Math.floor(center.z/MAP.tileSize)}:${!!geometry.index}:${Object.keys(geometry.attributes).sort().join(',')}`;
       let bucket=buckets.get(key);
       if(!bucket){bucket={material,cast:mesh.castShadow,receive:mesh.receiveShadow,geometries:[]};buckets.set(key,bucket);}
       bucket.geometries.push(geometry);
-      mesh.removeFromParent();mesh.geometry.dispose();
+      mesh.removeFromParent();
     }
     for(const child of [...this.city.children])if(child instanceof THREE.Group&&!child.children.length)this.city.remove(child);
     for(const bucket of buckets.values()){
@@ -214,7 +265,7 @@ export class CityScene {
       const edge=trimPolyline(offsetPath(road.points,side*(width/2-.25)),start,end);
       if(edge.length>1)this.city.add(ribbon(edge,.12,0xdedfd1,.088));
     }
-    if(!road.oneWay){let traveled=0;for(let i=1;i<road.points.length;i++){const a=road.points[i-1],b=road.points[i];traveled+=dist(a,b);if(Math.floor(traveled/3)%2===0)this.city.add(ribbon([a,b],.13,0xead9a4,.09));}}
+    if(!road.oneWay)this.city.add(roadMarkings(road.points));
     if(road.points.some(p=>p.y>1)){
       for(const side of [-1,1]){const path=offsetPath(road.points,side*(width/2+.25));this.city.add(ribbon(path.filter(p=>p.y>.5),.2,0xf1e9d4,1));path.forEach((p,i)=>{if(i%3===0&&p.y>.6)this.city.add(box(.16,1,.16,0xe7dfcc,p.x,p.y+.5,p.z));});}
       road.points.forEach((p,i)=>{if(i%6===0&&p.y>2)this.city.add(box(width*.8,p.y,1.3,0xc3c5b8,p.x,p.y/2,p.z));});
@@ -283,9 +334,8 @@ export class CityScene {
       this.selectionRing.scale.set(spec.width/2+.65,1,spec.length/2+.65);
     }
     if(selected){
-      const pose=vehicleObservationPose(selected),eye=new THREE.Vector3(pose.x,pose.y,pose.z);
       const profile=this.observationGuide.profiles[selected.kind],range=Math.max(profile.front.range,profile.rear.range);
-      const solids=this.observationObstacles.filter(o=>o.bounds.distanceToPoint(eye)<=range).map(o=>o.object);
+      const solids=this.cityRaycast?[this.cityRaycast.root]:[];
       this.cars.updateMatrixWorld(true);
       const now=performance.now();
       if(now>=this.observationAt||this.observedVehicleId!==selected.id){
@@ -299,7 +349,15 @@ export class CityScene {
       this.observedVehicleId=null;
     }
     this.observationLinks.update(selected,sim.vehicles,this.observations,this.observedVehicleId);
-    this.controls.update();this.renderer.render(this.scene,this.camera);
+    this.controls.update();
+    // Keep the fixed-resolution shadow atlas near the neighbourhood being viewed.
+    // Snapping avoids re-rendering static shadows on every small camera motion.
+    const sx=Math.round(this.controls.target.x/120)*120,sz=Math.round(this.controls.target.z/120)*120;
+    if(this.sun.target.position.x!==sx||this.sun.target.position.z!==sz){
+      this.sun.target.position.set(sx,0,sz);this.sun.position.set(sx-225,390,sz+195);
+      this.renderer.shadowMap.needsUpdate=true;
+    }
+    this.renderer.render(this.scene,this.camera);
   }
   preview(points:Point[],width:number,valid=true){dispose(this.ghost);if(points.length>1){const mesh=ribbon(points,width*2,valid?0x60b69a:0xe79c70,.2);mesh.material=new THREE.MeshStandardMaterial({color:valid?0x60b69a:0xe79c70,transparent:true,opacity:.65});mesh.material.userData.transient=true;this.ghost.add(mesh);}for(const p of [points[0],points.at(-1)])if(p){const m=cylinder(.75,.2,0xfff5d7,p.x,p.y+.3,p.z);this.ghost.add(m);}}
 }

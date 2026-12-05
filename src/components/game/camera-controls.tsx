@@ -21,6 +21,9 @@ export function CameraControls({ state, send }: GameProps) {
       <button id="camera-top" title="Góc nhìn từ trên xuống" onClick={() => send({ type: 'camera', value: 'top' })}>
         <Icon name="layers-2" />
       </button>
+      <button id="camera-region" title="Xem toàn bản đồ · 12 km²" aria-label="Xem toàn bản đồ" onClick={() => send({ type: 'camera', value: 'region' })}>
+        <Icon name="scan" />
+      </button>
       <span>
       </span>
       <button id="zoom-in" title="Phóng to" onClick={() => send({ type: 'camera', value: 'in' })}>

@@ -17,7 +17,7 @@ export function GameViewport({ state, send, canvasRef, viewportRef }: GameProps 
           </span>
           <div>
             <strong>{state.paused ? 'Thành phố đang tạm dừng' : 'Thành phố đang chuyển động'}</strong>
-            <small id="city-subtitle">Nhiều khu phố, những hành trình mới.</small>
+            <small id="city-subtitle">12 km² · Bản đồ rộng gấp 40 lần</small>
           </div>
         </div>
         <button id="day-night" className="floating-button" title="Đổi ngày / đêm" onClick={() => send({ type: 'night' })}>

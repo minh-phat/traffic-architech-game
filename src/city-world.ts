@@ -83,5 +83,44 @@ export function cityWorld() {
       : p.x < -100 ? (world.houses.length % 2 ? 0 : 3) : world.houses.length % 4;
     world.addHouse(p, kind);
   }
+  expandRegion(world, bridgeHeight);
   return world;
+}
+
+/** Pre-split avenues share exact endpoints. Avoid quadratic intersection discovery
+ * for a generated grid; interactive construction still uses World.addRoad. */
+function expandRegion(world: ReturnType<typeof demoWorld>, bridgeHeight: (x: number) => number) {
+  const xs = [-1800, -1500, -1200, -900, -600, -300, -220, 240, 300, 600, 900, 1200, 1500, 1800];
+  const zs = [-1350, -1050, -750, -450, -180, 180, 450, 750, 1050, 1350];
+  const avenues: typeof world.roads = [];
+  const avenue = (a: Point, b: Point, width: number) => {
+    const crossesRiver = a.x < MAP.riverX && b.x > MAP.riverX;
+    const points = crossesRiver ? sampled([a, b]).map(p => ({ ...p, y: bridgeHeight(p.x) })) : [a, b];
+    const road = { id: world.nextId++, points, width, oneWay: false, priority: width >= 6 ? 1 : 0 };
+    world.roads.push(road);
+    avenues.push(road);
+  };
+  for (const z of zs) for (let i = 1; i < xs.length; i++) {
+    if (Math.abs(z) === 180 && xs[i - 1] === -220 && xs[i] === 240) continue;
+    avenue(pt(xs[i - 1], z), pt(xs[i], z), Math.abs(z) === 750 ? 7 : 5);
+  }
+  for (const x of xs) for (let i = 1; i < zs.length; i++) {
+    if ((x === -220 || x === 240) && zs[i - 1] === -180 && zs[i] === 180) continue;
+    avenue(pt(x, zs[i - 1]), pt(x, zs[i]), Math.abs(x) === 900 ? 7 : 5);
+  }
+  for (const x of [-900, 900]) for (const z of [-750, 750]) {
+    world.lights.push({ x, z, offset: world.lights.length * 4 });
+  }
+  // Two small clusters per block leave generous parkland and space for building.
+  for (const road of avenues) {
+    const a = road.points[0], b = road.points.at(-1)!, length = dist(a, b);
+    if (length < 100) continue;
+    for (const t of [.28, .72]) for (const side of [-1, 1]) {
+      const p = pt(a.x + (b.x - a.x) * t + (b.z - a.z) / length * (road.width + 8) * side,
+        a.z + (b.z - a.z) * t - (b.x - a.x) / length * (road.width + 8) * side);
+      if (Math.abs(p.x - MAP.riverX) < 30) continue;
+      world.addHouse(p, p.x < -300 ? (world.houses.length % 2 ? 0 : 3)
+        : p.x > 300 ? (world.houses.length % 2 ? 1 : 2) : world.houses.length % 4);
+    }
+  }
 }

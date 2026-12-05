@@ -67,7 +67,7 @@ export function createGameStore() {
   };
 }
 export type GameStore = ReturnType<typeof createGameStore>;
-export type CameraAction = 'rotate' | 'left' | 'right' | 'up' | 'down' | 'home' | 'top' | 'in' | 'out';
+export type CameraAction = 'rotate' | 'left' | 'right' | 'up' | 'down' | 'home' | 'region' | 'top' | 'in' | 'out';
 export type GameAction =
   | { type: 'tool'; value: Tool; }
   | { type: 'tab'; value: GameState['tab']; }
