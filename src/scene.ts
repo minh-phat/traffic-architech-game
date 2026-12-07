@@ -1,3 +1,4 @@
+import { VehicleTrajectoryGuide } from './vehicle-trajectory-guide';
 import { junctionCorners, trimPolyline, type JunctionCorner } from './junction-geometry';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -53,6 +54,7 @@ export class CityScene {
   ray=new THREE.Raycaster();pointer=new THREE.Vector2();night=false;debug=false;sun:THREE.DirectionalLight;ambient:THREE.HemisphereLight;
   observationGuide=new VehicleObservationGuide();
   observationLinks=new VehicleObservationLinks();
+  trajectoryGuide=new VehicleTrajectoryGuide();
   selectedVehicleId:number|null=null;
   observedVehicleId:number|null=null;
   observations:VehicleObservations={front:[],rear:[]};
@@ -66,7 +68,7 @@ export class CityScene {
     this.ambient=new THREE.HemisphereLight(0xeaf5ff,0x7e8a69,2.3);this.scene.add(this.ambient);
     this.sun=new THREE.DirectionalLight(0xffeed6,3.5);this.sun.position.set(-225,390,195);this.sun.castShadow=true;this.sun.shadow.mapSize.set(2048,2048);Object.assign(this.sun.shadow.camera,{left:-440,right:440,top:440,bottom:-440,near:1,far:1000});this.sun.shadow.bias=-.0005;this.sun.shadow.normalBias=.25;this.scene.add(this.sun,this.sun.target);
     this.selectionRing.visible=false;this.selectionRing.renderOrder=5;
-    this.scene.add(this.city,this.cars,this.ghost,this.observationGuide.group,this.observationLinks.group,this.selectionRing);this.cars.add(this.fleet.group);this.resize();this.resizeObserver=new ResizeObserver(()=>this.resize());this.resizeObserver.observe(container);
+    this.scene.add(this.city,this.cars,this.ghost,this.observationGuide.group,this.observationLinks.group,this.trajectoryGuide.group,this.selectionRing);this.cars.add(this.fleet.group);this.resize();this.resizeObserver=new ResizeObserver(()=>this.resize());this.resizeObserver.observe(container);
   }
   dispose(){
     this.cityRaycast?.dispose();this.cityRaycast=null;
@@ -343,6 +345,7 @@ export class CityScene {
     this.observations=selected?aiAwarenessLinks(selected,sim.vehicles):{front:[],rear:[]};
     this.observedVehicleId=selected?.id??null;
     this.observationLinks.update(selected,sim.vehicles,this.observations,this.observedVehicleId);
+    this.trajectoryGuide.update(sim,selected);
     this.controls.update();
     // Keep the fixed-resolution shadow atlas near the neighbourhood being viewed.
     // Snapping avoids re-rendering static shadows on every small camera motion.

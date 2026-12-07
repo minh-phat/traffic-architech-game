@@ -1,3 +1,4 @@
+import { passingRestrictionMask, STOP_CAUSES } from './vehicle-diagnostics';
 import { AI_REASONS, recordAwareness } from './vehicle-ai-awareness';
 import { JunctionReservations, JUNCTION_EXIT_GUARD } from './junction-reservations';
 import { SPECS, signalState, type Pose, type Simulation, type Vehicle, type VehicleKind, type World } from './simulation';
@@ -64,7 +65,7 @@ export class TrafficEngine {
       velocity:0,acceleration:0,steering:0,indicator:0,braking:false,arrived:false,inGarage:false,
       stopTime:0,stoppedAt:undefined,approachTime:undefined,approachLane:undefined,targetSpeed:0,
       reservation:undefined,reservationOffset:undefined,junctionRetryAt:undefined,tailClearance:undefined,
-      aiAwareness:[],lateralVelocity:0,blockerId:undefined,passingId:undefined,reason:undefined};
+      aiAwareness:[],stopCause:undefined,commandedSpeed:undefined,lateralVelocity:0,blockerId:undefined,passingId:undefined,reason:undefined};
   }
   private spawn(sim:Simulation,dt:number){
     const deficit=Math.max(0,Math.min(10000,Math.round(sim.target))-sim.vehicles.length);
@@ -206,7 +207,7 @@ export class TrafficEngine {
     let target=clamp(v.targetOffset??preferred,-usable,usable),speed=this.corridorSpeed(v,target,desired,sim.integrationStep);
     const blocker=v.blockerId;
     v.state=lane.type==='arrival'?'arriving':speed<desired-.5?'following':'driving';v.reason=undefined;
-    const canPass=lane.type==='road'&&lane.curvature<.12&&!lane.road?.roundabout&&!lane.road?.noPassing&&remaining>Math.max(12,v.speed*2)&&((v.s??0)>8||v.leg===1);
+    const canPass=passingRestrictionMask(v,lane,remaining)===0;
     if(canPass){
       let score=speed-Math.abs(target-preferred)*.06;
       // Width-based candidates allow a bike and truck to share one formal lane.
@@ -306,6 +307,7 @@ export class TrafficEngine {
       // A vehicle leaving private property yields before its nose enters the road.
       desired=Math.min(desired,2.5);
     }
+    v.commandedSpeed=Math.max(0,desired);
     const accel=clamp((Math.max(0,desired)-v.speed)/dt,-spec.emergencyBrake,spec.accel);
     // A required full stop takes precedence over the braking cap and must not
     // advance by half a step. Other speed reductions retain smooth motion.
@@ -335,6 +337,9 @@ export class TrafficEngine {
       v.leg=leg;v.s=s;v.offset=offset;v.speed=speed;v.velocity=travel/dt;v.travelled=(v.travelled??0)+travel;
       if(!this.nextLane(v)&&s>=v.trip!.legs[leg].end-.1){v.arrived=true;sim.completed++;v.reservation=undefined;}
     }else{v.speed=0;v.velocity=0;if(travel>.001){v.state='following';v.reason='Chờ đủ khoảng trống cho thân xe';}}
+    const cause=moved?'none':travel>1e-7?'body-collision':!next&&remaining<=.1?'route-end':
+      v.state==='red-light'||v.state==='yielding'||v.state==='stop-sign'||v.state==='exit-blocked'?v.state:desired<=.08?'corridor':'none';
+    v.stopCause=STOP_CAUSES.indexOf(cause);
     v.acceleration=(v.speed-oldSpeed)/dt;v.braking=v.acceleration<-.5||v.speed<.1&&v.state!=='driving';
     v.steering=moved?clamp(Math.atan((v.kind==='truck'?3.7:v.kind==='car'?2.6:1.35)*angleDelta(v.pose.angle-oldAngle)/Math.max(.01,travel)),-.6,.6):v.steering??0;
     v.waiting=v.speed<.15?(v.waiting??0)+dt:0;

@@ -1,3 +1,4 @@
+import type { VehicleDiagnostics } from '../vehicle-diagnostics';
 import type { DrivingSide, Road, VehicleKind } from '../simulation';
 import { defaultObservationProfiles, type ObservationProfiles, type ObservationSector } from '../vehicle-observation';
 import type { aiAwareness } from '../vehicle-ai-awareness';
@@ -25,7 +26,7 @@ export const hints: Record<Tool, string> = {
   light: 'Bấm một giao lộ mặt đất để đặt hoặc gỡ đèn tín hiệu.',
   delete: 'Bấm ngôi nhà, đèn hoặc đoạn đường cần tháo dỡ. Có thể hoàn tác bằng Ctrl+Z.',
 };
-export type Inspector = { name: string; motion: VehicleMotionState; acceleration: string; details: string; blockage: string; awareness: ReturnType<typeof aiAwareness>; awarenessReady: boolean; };
+export type Inspector = { name: string; motion: VehicleMotionState; acceleration: string; details: string; blockage: string; awareness: ReturnType<typeof aiAwareness>; awarenessReady: boolean; diagnostics: VehicleDiagnostics|null; };
 export type GameState = {
   fps: number | null; ready: boolean; error: string | null; tab: 'build' | 'traffic'; tool: Tool;
   helpOpen: boolean; width: number; bridgeHeight: number; roundRadius: number;
@@ -85,7 +86,7 @@ export type GameAction =
   | { type: 'vehicleKind'; kind: VehicleKind; value: boolean; }
   | { type: 'showObservation' | 'debug'; value: boolean; }
   | { type: 'camera'; value: CameraAction; }
-  | { type: 'pause' | 'rewind' | 'latest' | 'night' | 'save' | 'load' | 'undo' | 'cancel' | 'applyRoad' | 'clearVehicle' | 'resetObservation'; }
+  | { type: 'pause' | 'rewind' | 'latest' | 'night' | 'save' | 'load' | 'undo' | 'cancel' | 'applyRoad' | 'clearVehicle' | 'resetObservation' | 'exportDiagnostics'; }
   | { type: 'pointerDown' | 'pointerMove' | 'pointerUp'; x: number; y: number; button: number; buttons: number; pointerType: string; };
 export type GameProps = { state: GameState; send: (action: GameAction) => void; };
 export const formatTime = (time: number) => `${Math.floor(time / 60)}:${String(Math.floor(time % 60)).padStart(2, '0')}`;

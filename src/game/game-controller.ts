@@ -47,6 +47,7 @@ export function createGameController(canvas: HTMLCanvasElement, container: HTMLE
       name: `${vehicleNames[vehicle.kind]} #${vehicle.id}`,
       awareness: aiAwareness(vehicle, sim.vehicles),
       awarenessReady: vehicle.aiAwareness !== undefined,
+      diagnostics: scene.trajectoryGuide.diagnostics?.vehicleId===vehicle.id?scene.trajectoryGuide.diagnostics:null,
       motion: vehicleMotionState(vehicle),
       acceleration: `Gia tốc: ${acceleration > 0 ? '+' : ''}${acceleration.toFixed(2)} m/s²`,
       details: `${Math.round(vehicle.speed*3.6)} km/h · ${TRAFFIC_LABELS[vehicle.state??'driving']} · Nhà #${vehicle.trip?.from??'—'} → #${vehicle.trip?.to??'—'} · Còn ${Math.ceil(Math.max(0,(vehicle.trip?.distance??0)-(vehicle.travelled??0)))} m`,
@@ -210,6 +211,13 @@ export function createGameController(canvas: HTMLCanvasElement, container: HTMLE
       case 'timeline': seek(action.value); break;
       case 'rewind': seek(sim.time - 5); break;
       case 'latest': seek(timeline.end); break;
+      case 'exportDiagnostics': {
+        const diagnosis=scene.trajectoryGuide.diagnostics;
+        if(!diagnosis||diagnosis.vehicleId!==scene.selectedVehicleId)break;
+        const url=URL.createObjectURL(new Blob([JSON.stringify(diagnosis,null,2)],{type:'application/json'}));
+        const link=document.createElement('a');link.href=url;link.download=`vehicle-${diagnosis.vehicleId}-diagnostics.json`;link.click();
+        window.setTimeout(()=>URL.revokeObjectURL(url),1000);break;
+      }
       case 'camera':
         switch (action.value) {
           case 'rotate': patch({ rotateCamera: !current.rotateCamera }); setTool('select'); toast(!current.rotateCamera ? 'Kéo chuột hoặc một ngón tay để xoay và đổi góc cao thấp. Giữ Shift khi kéo để di chuyển.' : 'Kéo để di chuyển bản đồ. Chuột phải để xoay.'); break;
@@ -279,6 +287,8 @@ export function createGameController(canvas: HTMLCanvasElement, container: HTMLE
     animationFrame = requestAnimationFrame(frame);
   }
   const debug = {
+    diagnostics: () => scene.trajectoryGuide.diagnostics,
+    trajectory: () => ({visible:scene.trajectoryGuide.group.visible,updates:scene.trajectoryGuide.updates}),
     snapshot: () => ({ vehicles: sim.vehicles.length, roads: world.roads.length, houses: world.houses.length, completed: sim.completed, time: sim.time, paused: sim.paused, drivingSide: world.drivingSide, selectedVehicleId: scene.selectedVehicleId, observationVisible: scene.observationGuide.group.visible, observedVehicleId: scene.observedVehicleId, observations: scene.observations, observationLinkIds: scene.observationLinks.ids }),
     project: (x: number, z: number, y = 0) => scene.project({ x, y, z }),
     get world() { return world; }, get simulation() { return sim; },

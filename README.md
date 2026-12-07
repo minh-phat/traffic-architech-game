@@ -172,6 +172,14 @@ thước bản đồ để tránh trùng ô khi thử mạng lớn.
   tĩnh được cache. Khi chọn xe, đường nối và bảng thông tin hiển thị các xe AI
   thực sự xét để tính tốc độ, đánh lái, nhường giao lộ và tránh va chạm, kèm lý do.
   Dữ liệu do bộ điều khiển ghi lại, truyền qua Worker và lưu trong lịch sử tua lại.
+- `vehicle-trajectory-guide.ts` và `vehicle-diagnostics.ts`: khi chọn xe, vẽ tối đa
+  60 m lộ trình cùng khung thân xe và đoạn giao lộ đã giữ chỗ. Chỉ xử lý một xe,
+  cập nhật tối đa 10 Hz, tối đa 128 mẫu và tái sử dụng các buffer GPU.
+  Đây là hình học lộ trình dự kiến, chưa mô phỏng diễn biến giao thông tương lai.
+  Bảng xe hiển thị mã nguyên nhân dừng ghi từ engine, tốc độ mục tiêu/thực thi,
+  điều kiện tránh, khóa hành lang và xe cản. Nút **Tải chẩn đoán JSON** xuất dữ liệu
+  có phiên bản schema, thời gian mô phỏng, tọa độ và đơn vị để phân tích bằng AI.
+  Các trường chẩn đoán dạng số được truyền qua Worker và giữ khi tua lại.
 - `timeline.ts`: checkpoint dạng số cho đàn xe lớn, giữ tối đa 160.000 trạng thái
   xe và 300 giây. Ở mật độ cao, lịch sử ngắn hơn để chặn tăng bộ nhớ không giới hạn.
 

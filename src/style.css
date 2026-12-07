@@ -30,3 +30,5 @@
 .vehicle-inspector>#vehicle-motion[data-state="stationary"]{background:#e9ece7;color:#67745e}
 
 .vehicle-ai-awareness{margin:12px 0;padding-top:12px;border-top:1px solid #d7dfca;font-size:11px;color:#47643f}.vehicle-ai-awareness p{font-size:10px;line-height:1.6;color:#7a8b6d;margin:8px 0}.vehicle-ai-awareness ul{list-style:none;padding:0;margin:0}.vehicle-ai-awareness li{padding:8px 0;border-bottom:1px solid #e0e9dc}.vehicle-ai-awareness li span{display:block;font-size:10px;line-height:1.6;margin-top:3px;color:#67745e}
+
+.vehicle-diagnostic-facts{display:grid;grid-template-columns:1fr 1.2fr;gap:7px;font-size:10px;line-height:1.5;margin:10px 0}.vehicle-diagnostic-facts dt{color:#7a8b6d}.vehicle-diagnostic-facts dd{margin:0;overflow-wrap:anywhere}.vehicle-ai-awareness>button{width:100%;padding:8px;border:1px solid #cbd8c2;border-radius:6px;color:#375a42;font:inherit;margin:8px 0}.vehicle-ai-awareness>small{display:block;font-size:9px;color:#7a8b6d;line-height:1.6}#vehicle-stop-reason{color:#a14b3c}#vehicle-trajectory-info li{font-size:10px;line-height:1.6}
