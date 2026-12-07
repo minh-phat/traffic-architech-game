@@ -159,7 +159,7 @@ export class TrafficEngine {
   /** Longitudinal safety for a proposed continuous lateral corridor. */
   private corridorSpeed(v:Vehicle,lateral:number,desired:number,dt:number){
     const spec=SPECS[v.kind],p=v.pose,fx=this.headingX,fz=this.headingZ;
-    const sideGap=.22+Math.min(.3,v.speed*.025);
+    const sideGap=.18+Math.min(.15,v.speed*.015);
     const shift=lateral-(v.offset??0),lo=Math.min(0,shift),hi=Math.max(0,shift);
     let allowed=desired;v.blockerId=undefined;
     for(let i=0;i<this.near.length;i++){
@@ -268,9 +268,17 @@ export class TrafficEngine {
     if(this.near.length>this.nearFx.length){const capacity=2**Math.ceil(Math.log2(this.near.length));this.nearFx=new Float64Array(capacity);this.nearFz=new Float64Array(capacity);}
     for(let i=0;i<this.near.length;i++){this.nearFx[i]=Math.sin(this.near[i].pose.angle);this.nearFz[i]=Math.cos(this.near[i].pose.angle);}
     const previousState=v.state,previousReason=v.reason,previousBlocker=v.blockerId;
-    if(sim.time+1e-8>=(v.decisionAt??0))this.decide(v,sim);
+    let decided=false;
+    if(sim.time+1e-8>=(v.decisionAt??0)){this.decide(v,sim);decided=true;}
     if(v.reservation!==undefined)v.targetOffset=v.reservationOffset??v.offset??0;
     let desired=Math.min(v.targetSpeed??0,this.corridorSpeed(v,v.targetOffset??0,v.desiredSpeed??spec.speed,dt));
+    // Reconsider a safe steering corridor immediately when a new hazard appears,
+    // rather than waiting for the staggered driver decision tick.
+    if(!decided&&desired<v.speed-spec.emergencyBrake*dt){
+      this.decide(v,sim);
+      if(v.reservation!==undefined)v.targetOffset=v.reservationOffset??v.offset??0;
+      desired=Math.min(v.targetSpeed??0,this.corridorSpeed(v,v.targetOffset??0,v.desiredSpeed??spec.speed,dt));
+    }
     let limit=next?Infinity:remaining,enter=true;
     if(next?.type==='junction'&&remaining<Math.max(20,v.speed*v.speed/(2*spec.brake)+spec.length+3)){
       if(v.speed<.08&&remaining<=spec.length/2+1.3){v.stopTime=(v.stopTime??0)+dt;if(v.stopTime>=1)v.stoppedAt=next.id;}
@@ -286,7 +294,11 @@ export class TrafficEngine {
       desired=Math.min(desired,2.5);
     }
     const accel=clamp((Math.max(0,desired)-v.speed)/dt,-spec.emergencyBrake,spec.accel);
-    const speed=Math.max(0,v.speed+accel*dt),travel=Math.min(limit,(v.speed+speed)/2*dt);
+    // A required full stop takes precedence over the braking cap and must not
+    // advance by half a step. Other speed reductions retain smooth motion.
+    const emergency=desired<=.08&&v.speed>spec.emergencyBrake*dt;
+    const speed=emergency?0:Math.max(0,v.speed+accel*dt);
+    const travel=Math.min(limit,emergency?speed*dt:(v.speed+speed)/2*dt);
     let leg=v.leg??0,s=(v.s??0)+travel,offset=v.offset??0;
     const lateralDelta=clamp((v.targetOffset??0)-offset,-spec.lateralSpeed*dt,spec.lateralSpeed*dt);
     const nextOffset=offset+lateralDelta*Math.min(1,travel/(dt*2||1));

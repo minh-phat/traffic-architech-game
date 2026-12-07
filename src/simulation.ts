@@ -9,9 +9,9 @@ export type SignalPhase = { duration:number; horizontal:SignalColor; vertical:Si
 export type Light = { x: number; z: number; offset: number; phases?:SignalPhase[] };
 export type VehicleKind = 'bike' | 'car' | 'truck';
 export const SPECS = {
-  bike: { width: .8, length: 2, speed:11, accel:2.5, brake:4, emergencyBrake:7, headway:.85, lateralSpeed:.85, color: 0xf7c557 },
-  car: { width: 1.8, length: 3.9, speed:12, accel:1.9, brake:3.5, emergencyBrake:7, headway:1.2, lateralSpeed:.6, color: 0xe8efeb },
-  truck: { width: 2.3, length: 6.4, speed:8, accel:1.1, brake:3, emergencyBrake:5, headway:1.6, lateralSpeed:.35, color: 0x52a99c },
+  bike: { width: .8, length: 2, speed:11, accel:2.5, brake:4, emergencyBrake:21, headway:.85, lateralSpeed:.85, color: 0xf7c557 },
+  car: { width: 1.8, length: 3.9, speed:12, accel:1.9, brake:3.5, emergencyBrake:21, headway:1.2, lateralSpeed:.6, color: 0xe8efeb },
+  truck: { width: 2.3, length: 6.4, speed:8, accel:1.1, brake:3, emergencyBrake:15, headway:1.6, lateralSpeed:.35, color: 0x52a99c },
 };
 export const pt = (x: number, z: number, y = 0): Point => ({ x, y, z });
 export const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
