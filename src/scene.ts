@@ -7,8 +7,9 @@ import { FleetRenderer } from './fleet-renderer';
 import { StaticRaycastIndex } from './static-raycast-index';
 import { MAP } from './map-config';
 import { VehicleObservationGuide } from './vehicle-observation-guide';
+import { aiAwarenessLinks } from './vehicle-ai-awareness';
 import { VehicleObservationLinks } from './vehicle-observation-links';
-import { observeVehicles, type VehicleObservations } from './vehicle-perception';
+import type { VehicleObservations } from './vehicle-perception';
 import { World, Simulation, SPECS, type Point, type Vehicle, type Road, type Pose, signalState, pt, dist } from './simulation';
 
 const materials=new Map<string,THREE.MeshStandardMaterial>();
@@ -55,7 +56,6 @@ export class CityScene {
   selectedVehicleId:number|null=null;
   observedVehicleId:number|null=null;
   observations:VehicleObservations={front:[],rear:[]};
-  private observationAt=0;
   private cityRaycast:StaticRaycastIndex|null=null;
   selectionRing=new THREE.Mesh(new THREE.RingGeometry(.84,1,40).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color:0xffd45c,side:THREE.DoubleSide,toneMapped:false,depthWrite:false}));
   private resizeObserver: ResizeObserver;
@@ -338,21 +338,10 @@ export class CityScene {
       this.selectionRing.rotation.y=pose.angle;
       this.selectionRing.scale.set(spec.width/2+.65,1,spec.length/2+.65);
     }
-    if(selected){
-      const profile=this.observationGuide.profiles[selected.kind],range=Math.max(profile.front.range,profile.rear.range);
-      const solids=this.cityRaycast?[this.cityRaycast.root]:[];
-      this.cars.updateMatrixWorld(true);
-      const now=performance.now();
-      if(now>=this.observationAt||this.observedVehicleId!==selected.id){
-        const targets=sim.vehicles.filter(v=>!v.arrived&&!v.inGarage&&Math.abs(v.pose.x-selected.pose.x)<range+8&&Math.abs(v.pose.z-selected.pose.z)<range+8).map(vehicle=>({vehicle,object:new THREE.Group()}));
-        this.observations=observeVehicles(selected,profile,targets,solids);this.observationAt=now+150;
-      }
-      this.observedVehicleId=selected.id;
-      this.observationGuide.update(selected,solids,now);
-    }else{
-      this.observationGuide.update();this.observations={front:[],rear:[]};
-      this.observedVehicleId=null;
-    }
+    // Selection shows targets from the actual AI checks rather than sight rays.
+    this.observationGuide.update();
+    this.observations=selected?aiAwarenessLinks(selected,sim.vehicles):{front:[],rear:[]};
+    this.observedVehicleId=selected?.id??null;
     this.observationLinks.update(selected,sim.vehicles,this.observations,this.observedVehicleId);
     this.controls.update();
     // Keep the fixed-resolution shadow atlas near the neighbourhood being viewed.

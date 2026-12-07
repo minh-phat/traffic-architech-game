@@ -1,3 +1,4 @@
+import { AI_REASONS, recordAwareness } from './vehicle-ai-awareness';
 import { JunctionReservations, JUNCTION_EXIT_GUARD } from './junction-reservations';
 import { SPECS, signalState, type Pose, type Simulation, type Vehicle, type VehicleKind, type World } from './simulation';
 import { TrafficNetwork, clamp, angleDelta, type TrafficLane, type Trip } from './traffic-network';
@@ -63,7 +64,7 @@ export class TrafficEngine {
       velocity:0,acceleration:0,steering:0,indicator:0,braking:false,arrived:false,inGarage:false,
       stopTime:0,stoppedAt:undefined,approachTime:undefined,approachLane:undefined,targetSpeed:0,
       reservation:undefined,reservationOffset:undefined,junctionRetryAt:undefined,tailClearance:undefined,
-      lateralVelocity:0,blockerId:undefined,passingId:undefined,reason:undefined};
+      aiAwareness:[],lateralVelocity:0,blockerId:undefined,passingId:undefined,reason:undefined};
   }
   private spawn(sim:Simulation,dt:number){
     const deficit=Math.max(0,Math.min(10000,Math.round(sim.target))-sim.vehicles.length);
@@ -113,7 +114,7 @@ export class TrafficEngine {
     if(!this.signalAllows(v,c,sim.time)){v.state='red-light';v.reason='Dừng trước vạch đèn tín hiệu';return false;}
     if(!c.light&&c.control==='stop'&&v.stoppedAt!==c.id){v.state='stop-sign';v.reason='Dừng hẳn theo biển STOP';return false;}
     const occupants=this.reservations.get(c.junction)??[];
-    for(const other of occupants)if(other!==v&&other.reservation!==undefined&&this.junctionReservations.conflicts(v,c,other,this.network.lanes[other.reservation])){v.state='yielding';v.reason='Nhường xe đang qua giao lộ';v.blockerId=other.id;return false;}
+    for(const other of occupants)if(other!==v&&other.reservation!==undefined&&this.junctionReservations.conflicts(v,c,other,this.network.lanes[other.reservation])){recordAwareness(v,other.id,AI_REASONS.junction);v.state='yielding';v.reason='Nhường xe đang qua giao lộ';v.blockerId=other.id;return false;}
     const out=this.network.lanes[c.outgoing],start=out.startPose,spec=SPECS[v.kind];
     this.grid.query(start.x,start.z,spec.length+5,this.spawnNear);
     // Reserve a reachable exit corridor, not an unrelated free stripe. The same
@@ -124,7 +125,10 @@ export class TrafficEngine {
     const bayKey=out.id*3+(v.kind==='bike'?0:v.kind==='car'?1:2);
     let bay=this.exitBays.get(bayKey);if(!bay){bay=out.at(Math.min(out.total,spec.length/2+1));this.exitBays.set(bayKey,bay);}
     this.candidate.x=bay.x+Math.cos(bay.angle)*lateral;this.candidate.z=bay.z-Math.sin(bay.angle)*lateral;this.candidate.y=bay.y;this.candidate.angle=bay.angle;
-    const exitFree=!this.spawnNear.some(o=>o!==v&&bodiesOverlap(this.candidate,v.kind,o.pose,o.kind,.15));
+    const exitFree=!this.spawnNear.some(o=>{
+      if(o===v||!bodiesOverlap(this.candidate,v.kind,o.pose,o.kind,.15))return false;
+      recordAwareness(v,o.id,AI_REASONS.exit);return true;
+    });
     if(!exitFree){v.state='exit-blocked';v.reason='Đợi đủ chỗ cho cả thân xe ở phía ra';return false;}
     const waiting=this.approaches.get(c.junction)??[];
     const p=this.lane(v).endPose,forward={x:Math.sin(p.angle),z:Math.cos(p.angle)};
@@ -152,6 +156,7 @@ export class TrafficEngine {
       if(otherFirst&&this.junctionReservations.conflicts(v,c,other,oc)){
         const held=occupants.some(owner=>owner!==other&&owner.reservation!==undefined&&this.junctionReservations.conflicts(other,oc,owner,this.network.lanes[owner.reservation]));
         if(held)continue;
+        recordAwareness(v,other.id,AI_REASONS.junction);
         v.state='yielding';v.reason=c.enteringRoundabout?'Nhường xe trong vòng xoay':'Nhường nhánh có quyền ưu tiên';v.blockerId=other.id;return false;}
     }
     return true;
@@ -172,13 +177,14 @@ export class TrafficEngine {
       const length=other.length/2*Math.abs(dot)+other.width/2*Math.abs(cross);
       if(long<0){
         if(side+extent<lo-spec.width/2-sideGap||side-extent>hi+spec.width/2+sideGap)continue;
-        if(Math.abs(shift)>.08&&long+length+spec.length/2> -Math.max(1,(o.speed-v.speed)*1.5))return -1;
+        if(Math.abs(shift)>.08&&long+length+spec.length/2> -Math.max(1,(o.speed-v.speed)*1.5)){recordAwareness(v,o.id,AI_REASONS.steering);return -1;}
         continue;
       }
       const gap=long-length-spec.length/2-.45;
       const timeToBody=Math.max(0,gap)/Math.max(.5,v.speed-(aligned?o.speed:0));
       const futureShift=Math.sign(shift)*Math.min(Math.abs(shift),spec.lateralSpeed*timeToBody);
       if(side+extent<futureShift-spec.width/2-sideGap||side-extent>futureShift+spec.width/2+sideGap)continue;
+      recordAwareness(v,o.id,Math.abs(shift)>.08?AI_REASONS.steering:AI_REASONS.following);
       const leader=aligned?o.speed:0;
       // Safe-speed envelope accounts for reaction time and the leader's braking
       // distance. Hard geometry commit below remains authoritative every tick.
@@ -247,7 +253,7 @@ export class TrafficEngine {
       const fx=Math.sin(this.middle.angle),fz=Math.cos(this.middle.angle);
       for(const index of bodyNear){
         const o=this.near[index];this.metrics.bodyChecks++;
-        if(overlappingAxes(this.middle,v.kind,o.pose,o.kind,BODY_GAP,fx,fz,this.nearFx[index],this.nearFz[index]))return false;
+        if(overlappingAxes(this.middle,v.kind,o.pose,o.kind,BODY_GAP,fx,fz,this.nearFx[index],this.nearFz[index])){recordAwareness(v,o.id,AI_REASONS.collision);return false;}
       }
     }
     return true;
@@ -259,6 +265,13 @@ export class TrafficEngine {
     let list=this.reservations.get(c.junction);if(!list)this.reservations.set(c.junction,list=[]);if(!list.includes(v))list.push(v);
   }
   private move(v:Vehicle,sim:Simulation,dt:number){
+    const previousAwareness=v.aiAwareness??[];
+    const previousJunction:number[]=[];
+    for(let i=0;i<previousAwareness.length;i+=2){
+      const flags=previousAwareness[i+1]&(AI_REASONS.junction|AI_REASONS.exit);
+      if(flags)previousJunction.push(previousAwareness[i],flags);
+    }
+    previousAwareness.length=0;v.aiAwareness=previousAwareness;
     const lane=this.lane(v),spec=SPECS[v.kind],oldSpeed=v.speed,oldAngle=v.pose.angle,remaining=this.remaining(v),next=this.nextLane(v);
     const fx=this.headingX=Math.sin(oldAngle),fz=this.headingZ=Math.cos(oldAngle);
     const front=Math.max(9,v.speed*1.6+8),back=9,side=Math.max(9,lane.width+3),half=(front+back)/2;
@@ -286,7 +299,7 @@ export class TrafficEngine {
       if(!enter&&sim.time+1e-8>=(v.junctionRetryAt??0)){
         enter=this.canEnter(v,next,sim);
         v.junctionRetryAt=enter?undefined:sim.time+.12+(v.id%3)*.01;
-      }else if(!enter){v.state=previousState;v.reason=previousReason;v.blockerId=previousBlocker;}
+      }else if(!enter){v.state=previousState;v.reason=previousReason;v.blockerId=previousBlocker;for(let i=0;i<previousJunction.length;i+=2)recordAwareness(v,previousJunction[i],previousJunction[i+1]);}
       if(!enter){limit=Math.max(0,remaining-spec.length/2-.5);desired=Math.min(desired,Math.sqrt(2*spec.brake*limit));}
     }
     if(lane.type==='departure'){

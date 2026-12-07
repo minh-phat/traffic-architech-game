@@ -2,11 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { CityScene } from '../src/scene';
+import { VehicleInterpolation } from '../src/vehicle-interpolation';
 import { cityWorld } from '../src/city-world';
 
 test('regional static batching preserves geometry and palette with local culling bounds', () => {
   // Exercise the actual geometry builder without requiring a WebGL context.
   const scene = Object.create(CityScene.prototype) as CityScene;
+  Object.assign(scene, { vehicleInterpolation: new VehicleInterpolation() });
   scene.city = new THREE.Group();
   scene.selectionRing = new THREE.Mesh();
   scene.renderer = { shadowMap: { needsUpdate: false } } as THREE.WebGLRenderer;

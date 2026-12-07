@@ -1,5 +1,6 @@
 import type { DrivingSide, Road, VehicleKind } from '../simulation';
 import { defaultObservationProfiles, type ObservationProfiles, type ObservationSector } from '../vehicle-observation';
+import type { aiAwareness } from '../vehicle-ai-awareness';
 import type { VehicleMotionState } from '../vehicle-motion';
 
 export const tools = [
@@ -24,7 +25,7 @@ export const hints: Record<Tool, string> = {
   light: 'Bấm một giao lộ mặt đất để đặt hoặc gỡ đèn tín hiệu.',
   delete: 'Bấm ngôi nhà, đèn hoặc đoạn đường cần tháo dỡ. Có thể hoàn tác bằng Ctrl+Z.',
 };
-export type Inspector = { name: string; motion: VehicleMotionState; acceleration: string; details: string; blockage: string; };
+export type Inspector = { name: string; motion: VehicleMotionState; acceleration: string; details: string; blockage: string; awareness: ReturnType<typeof aiAwareness>; awarenessReady: boolean; };
 export type GameState = {
   fps: number | null; ready: boolean; error: string | null; tab: 'build' | 'traffic'; tool: Tool;
   helpOpen: boolean; width: number; bridgeHeight: number; roundRadius: number;

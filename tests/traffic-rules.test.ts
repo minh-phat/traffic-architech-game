@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { aiAwareness } from '../src/vehicle-ai-awareness';
 import assert from 'node:assert/strict';
 import { Simulation, World, pt, SPECS, type Vehicle } from '../src/simulation';
 import { bodiesOverlap } from '../src/traffic-engine';
@@ -42,6 +43,11 @@ test('blocked exit keeps the approaching car outside the intersection',()=>{
   const blockers:Vehicle[]=[-1.1,1.1].map((offset,i)=>({id:10+i,kind:'truck',speed:0,pose:out.at(3,offset)}));
   sim.vehicles=[v,...blockers];for(let i=0;i<10*30;i++)sim.step();
   assert.equal(v.leg,0);assert.equal(v.state,'exit-blocked');
+  for(let i=0;i<6;i++){
+    const targets=aiAwareness(v,sim.vehicles);
+    assert.ok(targets.some(target=>target.reasons.includes('Kiểm tra chỗ trống ở lối ra giao lộ')));
+    sim.step();
+  }
 });
 
 test('crossing traffic remains collision free and both approaches make progress',()=>{

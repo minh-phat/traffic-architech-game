@@ -146,6 +146,8 @@ export type Pose=Point&{angle:number};
 export type Vehicle = {
   id:number; kind:VehicleKind; pose:Pose; speed:number;
   inGarage?:boolean; arrived?:boolean; velocity?:number; acceleration?:number;
+  /** Pairs of target ID and AI decision flags, recorded by the traffic engine. */
+  aiAwareness?:number[];
   steering?:number; indicator?:-1|0|1; braking?:boolean;
   trip?:Trip; leg?:number; s?:number; offset?:number; targetOffset?:number;
   state?:TrafficState; reason?:string; blockerId?:number; waiting?:number;

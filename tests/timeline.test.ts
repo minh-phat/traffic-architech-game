@@ -36,8 +36,13 @@ test('resuming branches history and reset discards an incompatible past',()=>{
 
 test('large-fleet checkpoints restore packed numeric state without losing shared trips',async()=>{
   const {createTrafficLoad}=await import('../src/traffic-load');
-  const sim=createTrafficLoad(1000),timeline=new Timeline(sim);
+  const sim=createTrafficLoad(1000);
+  sim.vehicles[0].aiAwareness=[sim.vehicles[1].id,2];
+  const timeline=new Timeline(sim);
   const pose={...sim.vehicles[0].pose},trip=sim.vehicles[0].trip;
   sim.step(1);timeline.seek(0);
+  assert.deepEqual(sim.vehicles[0].aiAwareness,[sim.vehicles[1].id,2]);
+  sim.vehicles[0].aiAwareness!.length=0;timeline.seek(0);
+  assert.equal(sim.vehicles[0].aiAwareness!.length,2);
   assert.equal(sim.vehicles.length,1000);assert.deepEqual(sim.vehicles[0].pose,pose);assert.equal(sim.vehicles[0].trip,trip);
 });

@@ -39,45 +39,9 @@ export function TrafficPanel({ state, send }: GameProps) {
         <input type="checkbox" data-kind={kind} checked={state.types[kind]} onChange={event => send({ type: 'vehicleKind', kind, value: event.currentTarget.checked })} />
       </label>)}</div>
       <section className="settings-card observation-card">
-        <div className="label-row">
-          <h2>Vùng quan sát</h2>
-          <span className="mini-tag">XE ĐANG CHỌN</span>
-        </div>
-        <label className="observation-toggle">
-          <input type="checkbox" id="show-observation" checked={state.showObservation} onChange={event => send({ type: 'showObservation', value: event.currentTarget.checked })} /> Hiện vùng quan sát</label>
-        <label htmlFor="observation-kind">Loại phương tiện</label>
-        <select id="observation-kind" value={state.observationKind} onChange={event => send({ type: 'observationKind', value: event.currentTarget.value as GameState['observationKind'] })}>
-          <option value="bike">Xe máy</option>
-          <option value="car">Xe con</option>
-          <option value="truck">Xe tải</option>
-        </select>
-        <p>Chọn một xe trên bản đồ để xem vùng của xe đó. Cài đặt áp dụng cho mọi xe cùng loại.</p>
-        <div className="observation-side front">
-          <strong>Phía trước</strong>
-          <label htmlFor="observation-front-range">Tầm nhìn <output id="observation-front-range-value">{state.observationProfiles[state.observationKind].front.range + ' m'}</output>
-          </label>
-          <input type="range" id="observation-front-range" min="0" max="50" step="1" value={state.observationProfiles[state.observationKind].front.range} onChange={event => send({ type: 'observation', side: 'front', field: 'range', value: Number(event.currentTarget.value) })} />
-          <label htmlFor="observation-front-angle">Góc quan sát <output id="observation-front-angle-value">{state.observationProfiles[state.observationKind].front.angle + ' °'}</output>
-          </label>
-          <input type="range" id="observation-front-angle" min="0" max="360" step="5" value={state.observationProfiles[state.observationKind].front.angle} onChange={event => send({ type: 'observation', side: 'front', field: 'angle', value: Number(event.currentTarget.value) })} />
-          <label htmlFor="observation-front-verticalAngle">Góc lên / xuống <output id="observation-front-verticalAngle-value">{state.observationProfiles[state.observationKind].front.verticalAngle + ' °'}</output>
-          </label>
-          <input type="range" id="observation-front-verticalAngle" min="0" max="180" step="5" value={state.observationProfiles[state.observationKind].front.verticalAngle} onChange={event => send({ type: 'observation', side: 'front', field: 'verticalAngle', value: Number(event.currentTarget.value) })} />
-        </div>
-        <div className="observation-side rear">
-          <strong>Phía sau</strong>
-          <label htmlFor="observation-rear-range">Tầm nhìn <output id="observation-rear-range-value">{state.observationProfiles[state.observationKind].rear.range + ' m'}</output>
-          </label>
-          <input type="range" id="observation-rear-range" min="0" max="50" step="1" value={state.observationProfiles[state.observationKind].rear.range} onChange={event => send({ type: 'observation', side: 'rear', field: 'range', value: Number(event.currentTarget.value) })} />
-          <label htmlFor="observation-rear-angle">Góc quan sát <output id="observation-rear-angle-value">{state.observationProfiles[state.observationKind].rear.angle + ' °'}</output>
-          </label>
-          <input type="range" id="observation-rear-angle" min="0" max="360" step="5" value={state.observationProfiles[state.observationKind].rear.angle} onChange={event => send({ type: 'observation', side: 'rear', field: 'angle', value: Number(event.currentTarget.value) })} />
-          <label htmlFor="observation-rear-verticalAngle">Góc lên / xuống <output id="observation-rear-verticalAngle-value">{state.observationProfiles[state.observationKind].rear.verticalAngle + ' °'}</output>
-          </label>
-          <input type="range" id="observation-rear-verticalAngle" min="0" max="180" step="5" value={state.observationProfiles[state.observationKind].rear.verticalAngle} onChange={event => send({ type: 'observation', side: 'rear', field: 'verticalAngle', value: Number(event.currentTarget.value) })} />
-        </div>
-        <button type="button" id="observation-reset" onClick={() => send({ type: 'resetObservation' })}>Khôi phục loại xe này</button>
-        <p>Góc là tổng độ mở ngang và lên/xuống. Vùng xanh lam/hồng minh họa tầm quan sát 3D.</p>
+        <h2>Nhận biết của AI</h2>
+        <p>Bấm vào một xe trên bản đồ để xem các phương tiện AI xét khi giữ khoảng cách, đánh lái, vượt hoặc nhường ở giao lộ.</p>
+        <p>Đường nối xanh lam chỉ các xe phía trước / bên cạnh; màu hồng chỉ các xe phía sau. Bảng thông tin ghi lý do AI xét từng xe.</p>
       </section>
       <section className="settings-card">
         <label className="range-label" htmlFor="density">Số xe mục tiêu <strong id="density-value">{state.density}</strong>

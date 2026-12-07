@@ -169,7 +169,9 @@ thước bản đồ để tránh trùng ô khi thử mạng lớn.
   Trình duyệt không hỗ trợ Worker có thể chạy dự phòng trên luồng chính.
 - `fleet-renderer.ts`: sáu batch instancing cho thân/cabin của ba loại xe; không
   tạo 10.000 cây Object3D. Chỉ xe đang chọn dùng mô hình chi tiết. Bóng thành phố
-  tĩnh được cache. Vùng quan sát 3D chỉ tính cho xe đang chọn, có giới hạn tần số.
+  tĩnh được cache. Khi chọn xe, đường nối và bảng thông tin hiển thị các xe AI
+  thực sự xét để tính tốc độ, đánh lái, nhường giao lộ và tránh va chạm, kèm lý do.
+  Dữ liệu do bộ điều khiển ghi lại, truyền qua Worker và lưu trong lịch sử tua lại.
 - `timeline.ts`: checkpoint dạng số cho đàn xe lớn, giữ tối đa 160.000 trạng thái
   xe và 300 giây. Ở mật độ cao, lịch sử ngắn hơn để chặn tăng bộ nhớ không giới hạn.
 

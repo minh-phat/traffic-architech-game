@@ -51,6 +51,7 @@ export class TrafficRuntime {
     for(let i=0;i<m.count;i++){
       const o=i*STRIDE,id=data[o],v=this.byId.get(id)!;alive.add(id);vehicles[i]=v;
       v.pose.x=data[o+1];v.pose.y=data[o+2];v.pose.z=data[o+3];v.pose.angle=data[o+4];
+      v.aiAwareness=m.awareness?.[i];
       v.state=TRAFFIC_STATES[data[o+5]];v.braking=!!data[o+6];v.inGarage=!!data[o+7];
       for(let j=0;j<NUMERIC_FIELDS.length;j++){const value=data[o+8+j];(v as unknown as Record<string,number|undefined>)[NUMERIC_FIELDS[j]]=Number.isNaN(value)?undefined:value;}
     }

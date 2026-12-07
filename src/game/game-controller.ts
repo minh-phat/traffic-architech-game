@@ -1,3 +1,4 @@
+import { aiAwareness } from '../vehicle-ai-awareness';
 import { TrafficRuntime } from './traffic-runtime';
 import { TRAFFIC_LABELS } from '../traffic-network';
 import { cityWorld } from '../city-world';
@@ -44,6 +45,8 @@ export function createGameController(canvas: HTMLCanvasElement, container: HTMLE
     const acceleration = Number((vehicle.acceleration ?? 0).toFixed(2));
     return {
       name: `${vehicleNames[vehicle.kind]} #${vehicle.id}`,
+      awareness: aiAwareness(vehicle, sim.vehicles),
+      awarenessReady: vehicle.aiAwareness !== undefined,
       motion: vehicleMotionState(vehicle),
       acceleration: `Gia tốc: ${acceleration > 0 ? '+' : ''}${acceleration.toFixed(2)} m/s²`,
       details: `${Math.round(vehicle.speed*3.6)} km/h · ${TRAFFIC_LABELS[vehicle.state??'driving']} · Nhà #${vehicle.trip?.from??'—'} → #${vehicle.trip?.to??'—'} · Còn ${Math.ceil(Math.max(0,(vehicle.trip?.distance??0)-(vehicle.travelled??0)))} m`,

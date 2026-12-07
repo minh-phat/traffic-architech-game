@@ -26,5 +26,5 @@ self.onmessage=(event:MessageEvent)=>{
     for(let j=0;j<NUMERIC_FIELDS.length;j++)data[o+8+j]=v[NUMERIC_FIELDS[j]]??NaN;
   }
   known=alive;
-  self.postMessage({type:'frame',epoch,buffer,count:sim.vehicles.length,born,time:sim.time,completed:sim.completed,nextId:sim.nextId,seed:sim.seed,spawnCredit:sim.spawnCredit,metrics:sim.engine.metrics},[buffer]);
+  self.postMessage({type:'frame',epoch,buffer,count:sim.vehicles.length,born,awareness:sim.vehicles.map(v=>v.aiAwareness),time:sim.time,completed:sim.completed,nextId:sim.nextId,seed:sim.seed,spawnCredit:sim.spawnCredit,metrics:sim.engine.metrics},[buffer]);
 };
